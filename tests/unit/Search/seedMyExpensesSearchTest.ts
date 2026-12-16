@@ -153,6 +153,28 @@ describe('isSubmitterAndApprover', () => {
     it('returns false for an empty policy collection', () => {
         expect(isSubmitterAndApprover({}, USER_EMAIL)).toBe(false);
     });
+
+    it('returns false when the dual-role workspace is pending deletion or archived', () => {
+        const pendingDeletePolicy = makePaidPolicy({
+            id: 'pendingDelete',
+            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            employeeList: {
+                [USER_EMAIL]: {email: USER_EMAIL, role: CONST.POLICY.ROLE.ADMIN, submitsTo: ''},
+                [PEER_EMAIL]: {email: PEER_EMAIL, role: CONST.POLICY.ROLE.USER, submitsTo: USER_EMAIL},
+            },
+        });
+        expect(isSubmitterAndApprover({pendingDelete: pendingDeletePolicy}, USER_EMAIL)).toBe(false);
+
+        const archivedPolicy = makePaidPolicy({
+            id: 'archivedPolicy',
+            archivedDate: '2026-12-16 12:00:00',
+            employeeList: {
+                [USER_EMAIL]: {email: USER_EMAIL, role: CONST.POLICY.ROLE.ADMIN, submitsTo: ''},
+                [PEER_EMAIL]: {email: PEER_EMAIL, role: CONST.POLICY.ROLE.USER, submitsTo: USER_EMAIL},
+            },
+        });
+        expect(isSubmitterAndApprover({archivedPolicy}, USER_EMAIL)).toBe(false);
+    });
 });
 
 // ---------------------------------------------------------------------------

@@ -961,8 +961,10 @@ function getSuggestedSearchesVisibility(
 
         // Same rule as isSubmitterAndApprover, folded into this loop so the policies are not scanned a second time.
         // Both use hasApprovalFlow and a test keeps their results equal, so change them together.
-        isSubmitter ||= isGroupPolicyEligible;
-        isApprover ||= hasApprovalFlow(policy) && isUserApprover;
+        if (!isArchivedOrPendingDeletePolicy(policy)) {
+            isSubmitter ||= isGroupPolicyEligible;
+            isApprover ||= hasApprovalFlow(policy) && isUserApprover;
+        }
         shouldShowSubmitSuggestion ||= isEligibleForSubmitSuggestion;
         shouldShowPaySuggestion ||= isEligibleForPaySuggestion;
         shouldShowApproveSuggestion ||= isPolicyEligibleForApproveSuggestion(policy, currentUserEmail);

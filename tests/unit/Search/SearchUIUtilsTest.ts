@@ -12953,6 +12953,8 @@ describe('SearchUIUtils', () => {
                 email,
             ],
             ['an undefined email', {p1: teamPolicy('1', {approver: email})}, undefined],
+            ['a dual-role policy pending deletion', {p1: teamPolicy('1', {approver: email, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE})}, email],
+            ['an archived dual-role policy', {p1: teamPolicy('1', {approver: email, archivedDate: '2026-12-16 12:00:00'})}, email],
         ];
 
         it.each(cases)('should show My expenses exactly when isSubmitterAndApprover is true for %s', (_name, policies, currentUserEmail) => {

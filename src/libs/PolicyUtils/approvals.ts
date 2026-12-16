@@ -24,7 +24,7 @@ import type {ValueOf} from 'type-fest';
 
 import {isPolicyMember} from './members';
 import {isPolicyApprover} from './permissions';
-import {isGroupPolicy} from './policyType';
+import {isArchivedOrPendingDeletePolicy, isGroupPolicy} from './policyType';
 import {isSubmitAndClose} from './workflows';
 
 /** The report facts an approval workflow rule is matched against. */
@@ -62,7 +62,7 @@ function isSubmitterAndApprover(policies: OnyxCollection<Policy> | null | undefi
     let isSubmitter = false;
     let isApprover = false;
     for (const policy of Object.values(policies)) {
-        if (!policy) {
+        if (!policy || isArchivedOrPendingDeletePolicy(policy)) {
             continue;
         }
         isSubmitter = isSubmitter || isGroupPolicy(policy);

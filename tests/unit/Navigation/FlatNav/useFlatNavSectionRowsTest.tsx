@@ -1,6 +1,9 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
+
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
+import {shouldShowFlatNavSectionSubnav} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import useFlatNavSectionRows from '@libs/Navigation/FlatNav/useFlatNavSectionRows';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 
@@ -178,5 +181,44 @@ describe('useFlatNavSectionRows', () => {
 
         // Then the rows did not re-render, because the draft IDs only serve a button of the focused Search page
         expect(getRenderCount()).toBe(renderCountAfterMount);
+    });
+
+    it('drops My expenses subnav immediately when deleting or archived workspace leaves no active dual-role workspace', async () => {
+        // Given flat nav beta is enabled and the user's only group workspace makes them both submitter and approver
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.FLAT_NAV]);
+        await seed({approver: CURRENT_USER_EMAIL, rememberedReportsSearchKey: SEARCH_KEYS.REPORTS});
+
+        const hook = renderHook(() => useFlatNavSectionRows(false), {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+
+        const initialExpensesSection = hook.result.current.find((section) => section.id === FLAT_NAV.SECTION.EXPENSES);
+        expect(initialExpensesSection?.items.map((item) => item.key)).toEqual([SEARCH_KEYS.MY_EXPENSES]);
+        expect(initialExpensesSection && shouldShowFlatNavSectionSubnav(initialExpensesSection)).toBe(true);
+
+        // When the workspace is optimistically marked pending delete (deleteWorkspace)
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            });
+            await waitForBatchedUpdates();
+        });
+
+        // Then the My expenses subnav item is hidden immediately
+        const pendingDeleteExpensesSection = hook.result.current.find((section) => section.id === FLAT_NAV.SECTION.EXPENSES);
+        expect(pendingDeleteExpensesSection?.items).toEqual([]);
+        expect(pendingDeleteExpensesSection && shouldShowFlatNavSectionSubnav(pendingDeleteExpensesSection)).toBe(false);
+
+        // And when the server response archives the deleted workspace
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                pendingAction: null,
+                archivedDate: '2026-12-16 12:00:00',
+            });
+            await waitForBatchedUpdates();
+        });
+
+        const archivedExpensesSection = hook.result.current.find((section) => section.id === FLAT_NAV.SECTION.EXPENSES);
+        expect(archivedExpensesSection?.items).toEqual([]);
+        expect(archivedExpensesSection && shouldShowFlatNavSectionSubnav(archivedExpensesSection)).toBe(false);
     });
 });
