@@ -57,6 +57,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
         oldestUnreadReportAction,
         isSingleExpenseReport,
         isMissingReportActions,
+        isMissingOldestAction,
         hasVisibleReportActionsData,
         derivedIsEmptyReport,
     } = readinessSignals;
@@ -72,7 +73,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
 
     // When opening an unread report, it is very likely that the message we will open to is not the latest,
     // which is the only one we will have in cache.
-    const isInitiallyLoadingReport = isReportUnread && shouldKeepInitialReportLoadGated && reportActionsLength <= 1;
+    const isInitiallyLoadingReport = (isReportUnread || (!hasOnceLoadedReportActions && isMissingOldestAction)) && shouldKeepInitialReportLoadGated && reportActionsLength <= 1;
 
     // Same for unread messages, we need to wait for the results from the OpenReport API call
     // if the oldest unread report action is not available yet. Only applies during the *first* load

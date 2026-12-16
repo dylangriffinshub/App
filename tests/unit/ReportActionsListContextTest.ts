@@ -48,6 +48,7 @@ function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals
         oldestUnreadReportAction: undefined,
         isSingleExpenseReport: false,
         isMissingReportActions: true,
+        isMissingOldestAction: false,
         hasVisibleReportActionsData: false,
         derivedIsEmptyReport: undefined,
         hasUnreadConciergeMessageFromOthers: false,
@@ -295,5 +296,27 @@ describe('computeReportActionsSkeletonState', () => {
 
         // Then the derived-timing skeleton stays up instead of flashing an empty list.
         expect(state.shouldShowDerivedTimingSkeleton).toBe(true);
+    });
+
+    it('keeps a cold-opened read chat with only its preview action gated while OpenReport is pending and CREATED is missing', () => {
+        const baseSignals = {
+            report: readReport,
+            hasOnceLoadedReportActions: false,
+            reportActionsLength: 1,
+            isMissingReportActions: false,
+            isMissingOldestAction: true,
+        };
+
+        // Before OpenReport completes on a cold read chat with only the latest preview action cached, keep the skeleton up
+        const pendingState = computeReportActionsSkeletonState(createReadinessSignals({...baseSignals, isReportLoadPending: true}));
+        expect(pendingState.shouldShowLoadingSkeleton).toBe(true);
+
+        // Once CREATED is present, when more than one action is cached, after first load, or offline, do not gate
+        expect(computeReportActionsSkeletonState(createReadinessSignals({...baseSignals, isReportLoadPending: true, isMissingOldestAction: false})).shouldShowLoadingSkeleton).toBe(false);
+        expect(computeReportActionsSkeletonState(createReadinessSignals({...baseSignals, isReportLoadPending: true, reportActionsLength: 2})).shouldShowLoadingSkeleton).toBe(false);
+        expect(computeReportActionsSkeletonState(createReadinessSignals({...baseSignals, isReportLoadPending: true, hasOnceLoadedReportActions: true})).shouldShowLoadingSkeleton).toBe(
+            false,
+        );
+        expect(computeReportActionsSkeletonState(createReadinessSignals({...baseSignals, isReportLoadPending: true, isOffline: true})).shouldShowLoadingSkeleton).toBe(false);
     });
 });
