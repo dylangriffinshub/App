@@ -5,9 +5,11 @@ import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersona
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import ExportIntegration from '@components/ReportActionItem/ExportIntegration';
 
 import {explain} from '@libs/actions/Report';
 
+import {showContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionContextMenu';
 import ReportActionItemMessageWithExplain from '@pages/inbox/report/ReportActionItemMessageWithExplain';
 
 import CONST from '@src/CONST';
@@ -17,13 +19,31 @@ import type {Report, ReportAction} from '@src/types/onyx';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+jest.mock('@react-navigation/native', () => {
+    const actual = jest.requireActual<Record<string, unknown>>('@react-navigation/native');
+    return {
+        ...actual,
+        useIsFocused: () => true,
+    };
+});
 
 jest.mock('@libs/actions/Report', () => {
     const actual = jest.requireActual<Record<string, unknown>>('@libs/actions/Report');
     return {
         ...actual,
         explain: jest.fn(),
+    };
+});
+
+jest.mock('@pages/inbox/report/ContextMenu/ReportActionContextMenu', () => {
+    const actual = jest.requireActual<Record<string, unknown>>('@pages/inbox/report/ContextMenu/ReportActionContextMenu');
+    return {
+        ...actual,
+        showContextMenu: jest.fn(),
+        hideContextMenu: jest.fn(),
     };
 });
 
@@ -142,5 +162,55 @@ describe('ReportActionItemMessageWithExplain', () => {
         // Then explain gets the stored flag as-is, because a missing flag must not be read as a finished guided setup flow
         expect(explain).toHaveBeenCalledTimes(1);
         expect(jest.mocked(explain).mock.calls.at(0)?.at(0)?.hasCompletedGuidedSetupFlow).toBe(expectedFlag);
+    });
+
+    it.each([
+        ['without reasoning', undefined],
+        ['with reasoning', 'Exported automatically according to workspace rules.'],
+    ])('opens the link context menu and keeps native target=_blank href for ExportIntegration hyperlinks (%s)', async (_label, reasoning) => {
+        const externalUrl = 'https://system.netsuite.com/app/accounting/transactions/vendbill.nl?id=123';
+        const exportAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION>>({
+            reportActionID: 'exportAction1',
+            actorAccountID: 2,
+            actionName: CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION,
+            created: '2026-10-20 00:00:00.000',
+            originalMessage: {
+                label: 'NetSuite',
+                automaticAction: true,
+                reimbursableUrls: [externalUrl],
+                ...(reasoning ? {reasoning} : {}),
+            },
+        });
+
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, HTMLEngineProvider]}>
+                <ExportIntegration
+                    action={exportAction}
+                    originalReport={originalReport}
+                />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        const externalAnchors = screen.getAllByTestId('a');
+        const externalAnchor = externalAnchors.find((node) => node.props.href === externalUrl);
+        expect(externalAnchor).toHaveProp('href', externalUrl);
+
+        const externalLink = screen.getByLabelText(externalUrl);
+        fireEvent(externalLink, 'longPress', {preventDefault: () => {}});
+
+        expect(showContextMenu).toHaveBeenCalledWith(
+            expect.objectContaining({
+                type: CONST.CONTEXT_MENU_TYPES.LINK,
+                selection: externalUrl,
+            }),
+        );
+
+        if (reasoning) {
+            expect(screen.queryByLabelText(CONST.CONCIERGE_EXPLAIN_LINK_PATH)).toBeNull();
+            fireEvent.press(screen.getByText('Explain'));
+            await waitForBatchedUpdatesWithAct();
+            expect(explain).toHaveBeenCalledTimes(1);
+        }
     });
 });

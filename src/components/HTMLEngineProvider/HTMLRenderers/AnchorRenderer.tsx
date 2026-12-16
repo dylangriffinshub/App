@@ -5,6 +5,7 @@ import {useSession} from '@components/OnyxListItemProvider';
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
 
+import useEnterKeyHandler from '@hooks/useEnterKeyHandler';
 import useEnvironment from '@hooks/useEnvironment';
 import useHover from '@hooks/useHover';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -17,11 +18,11 @@ import tryResolveUrlFromApiRoot from '@libs/tryResolveUrlFromApiRoot';
 
 import CONST from '@src/CONST';
 
-import type {CustomRendererProps, TPhrasing, TText} from '@native-html/render';
+import type {CustomRendererProps, RenderersProps, TPhrasing, TText} from '@native-html/render';
 import type {StyleProp, TextStyle} from 'react-native';
 import type {Writable} from 'type-fest';
 
-import {TNodeChildrenRenderer} from '@native-html/render';
+import {TNodeChildrenRenderer, useRendererProps} from '@native-html/render';
 import {Str} from 'expensify-common';
 import React, {useContext} from 'react';
 
@@ -30,6 +31,13 @@ import {getTextContent, isLinkColumnAnchor} from './TableRowLink';
 
 type AnchorRendererProps = CustomRendererProps<TText | TPhrasing> & {
     key?: string;
+};
+
+type ExplainLinkRenderersProps = RenderersProps & {
+    // Custom HTML renderer keys must use hyphenated tag names per @native-html/render API
+    /* eslint-disable @typescript-eslint/naming-convention */
+    'explain-link': {onPress?: () => void};
+    /* eslint-enable @typescript-eslint/naming-convention */
 };
 
 function AnchorRenderer({tnode, style, key}: AnchorRendererProps) {
@@ -66,11 +74,34 @@ function AnchorRenderer({tnode, style, key}: AnchorRendererProps) {
     const highContrastUnderlineStyle = theme.isHighContrast ? styles.underline : {};
 
     const onLinkPress = internalNewExpensifyPath || internalExpensifyPath ? () => openLink(attrHref, environmentURL, isAttachment, session) : undefined;
+    const {onPress: onExplainLinkPress} = useRendererProps<ExplainLinkRenderersProps, 'explain-link'>('explain-link') ?? {};
+    const handleExplainKeyDown = useEnterKeyHandler(() => onExplainLinkPress?.());
 
     // The table row already navigates to this link's destination, so the cell shows the link text as plain content
     // rather than a second target styled as a link.
     if (isLinkColumnAnchor(tnode, linkColumnIndex)) {
         return <Text>{getTextContent(tnode)}</Text>;
+    }
+
+    // AskToExplain is a scoped interactive action trigger inside ReportActionItemMessageWithExplain, not a copyable URL anchor.
+    if (attrHref.endsWith(CONST.CONCIERGE_EXPLAIN_LINK_PATH) && onExplainLinkPress) {
+        return (
+            <Text
+                style={[style, parentStyle, styles.link, highContrastUnderlineStyle]}
+                onPress={(event) => {
+                    event?.preventDefault?.();
+                    onExplainLinkPress();
+                }}
+                onKeyDown={handleExplainKeyDown}
+                suppressHighlighting
+                accessible
+                role={CONST.ROLE.LINK}
+                tabIndex={0}
+                sentryLabel={CONST.SENTRY_LABEL.HTML_RENDERER.LINK}
+            >
+                <TNodeChildrenRenderer tnode={tnode} />
+            </Text>
+        );
     }
 
     if (!HTMLEngineUtils.isChildOfComment(tnode) && !isChildOfTaskTitle) {
