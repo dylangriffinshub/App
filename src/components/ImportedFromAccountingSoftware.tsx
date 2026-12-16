@@ -90,8 +90,8 @@ function ImportedFromAccountingSoftware({policyID, currentConnectionName, transl
                         />
                     ) : undefined
                 }
+                suffix={<Text style={[styles.textNormal, styles.colorMuted]}>. </Text>}
             />
-            <Text style={[styles.textNormal, styles.colorMuted]}>. </Text>
             {shouldShow && !!customTagName && <EmployeesSeeTagsAsText customTagName={customTagName} />}
         </View>
     );

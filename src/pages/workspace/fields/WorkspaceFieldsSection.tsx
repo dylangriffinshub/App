@@ -185,14 +185,14 @@ function WorkspaceFieldsSection({
 
     const headerText =
         !hasSyncError && isConnectionVerified && currentConnectionName ? (
-            <Text style={[styles.mr5, styles.mt1]}>
+            <View style={[styles.mr5, styles.mt1]}>
                 <ImportedFromAccountingSoftware
                     policyID={policyID}
                     currentConnectionName={currentConnectionName}
                     connectedIntegration={connectedIntegration}
                     translatedText={translate(importedFromAccountingSoftwareKey)}
                 />
-            </Text>
+            </View>
         ) : (
             <Text style={[styles.textNormal, styles.colorMuted, styles.mr5, styles.mt1]}>{translate(subtitleKey)}</Text>
         );

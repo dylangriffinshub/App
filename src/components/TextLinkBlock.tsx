@@ -32,9 +32,12 @@ type TextLinkBlockProps = (LinkProps | PressProps) & {
 
     /** The full text to be split into words */
     prefixIcon?: React.JSX.Element;
+
+    /** Optional element rendered immediately after the final word inside the same inline-flex container */
+    suffix?: React.ReactNode;
 };
 
-function TextLinkBlock({text, style, prefixIcon, ...rest}: TextLinkBlockProps) {
+function TextLinkBlock({text, style, prefixIcon, suffix, ...rest}: TextLinkBlockProps) {
     const words = text.match(/(\S+\s*)/g) ?? [];
 
     const {environmentURL} = useEnvironment();
@@ -57,23 +60,27 @@ function TextLinkBlock({text, style, prefixIcon, ...rest}: TextLinkBlockProps) {
             accessible
             accessibilityLabel={text}
         >
-            {words.map((word, index) => (
-                <View
-                    // eslint-disable-next-line react/no-array-index-key
-                    key={`${word}-${index}`}
-                    style={[styles.dInlineFlex, styles.alignItemsCenter, styles.flexRow]}
-                >
-                    {prefixIcon && index === 0 && prefixIcon}
-                    {!!prefixIcon && index === 0 && <Text> </Text>}
-                    <TextLink
-                        style={style}
-                        sentryLabel={CONST.SENTRY_LABEL.TEXT_LINK_BLOCK.LINK}
-                        {...rest}
+            {words.map((word, index) => {
+                const isLastWord = index === words.length - 1;
+                return (
+                    <View
+                        // eslint-disable-next-line react/no-array-index-key
+                        key={`${word}-${index}`}
+                        style={[styles.dInlineFlex, styles.alignItemsCenter, styles.flexRow]}
                     >
-                        {word}
-                    </TextLink>
-                </View>
-            ))}
+                        {prefixIcon && index === 0 && prefixIcon}
+                        {!!prefixIcon && index === 0 && <Text> </Text>}
+                        <TextLink
+                            style={style}
+                            sentryLabel={CONST.SENTRY_LABEL.TEXT_LINK_BLOCK.LINK}
+                            {...rest}
+                        >
+                            {isLastWord && suffix ? word.trimEnd() : word}
+                        </TextLink>
+                        {isLastWord && suffix}
+                    </View>
+                );
+            })}
         </PressableWithoutFeedback>
     );
 }
