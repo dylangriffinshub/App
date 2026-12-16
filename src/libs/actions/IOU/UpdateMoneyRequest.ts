@@ -2322,32 +2322,42 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
     }
 
     // Step 4: Compute the IOU total and update the report preview message (and report header) so LHN amount owed is correct.
+    // For split transactions, updateSplitTransactions owns the aggregate report totals across all splits, so skip per-split report total overwrites here.
     // If the diff is indeterminate we cannot calculate the new iou report total from front-end due to currency differences.
-    const {updatedMoneyRequestReport, isTotalIndeterminate} = getUpdatedMoneyRequestReportData(
-        iouReport,
-        updatedTransaction,
-        transaction,
-        isTransactionOnHold,
-        policy,
-        getCurrencyDecimals,
-        updatedReportAction?.actorAccountID,
-        transactionChanges,
-        undefined, // additionalTransactionsForFormula
-        iouReportNameValuePairs,
-    );
+    const {updatedMoneyRequestReport, isTotalIndeterminate} = isSplitTransaction
+        ? {updatedMoneyRequestReport: undefined, isTotalIndeterminate: false}
+        : getUpdatedMoneyRequestReportData(
+              iouReport,
+              updatedTransaction,
+              transaction,
+              isTransactionOnHold,
+              policy,
+              getCurrencyDecimals,
+              updatedReportAction?.actorAccountID,
+              transactionChanges,
+              undefined, // additionalTransactionsForFormula
+              iouReportNameValuePairs,
+          );
 
-    optimisticData.push(
-        {
+    if (!isSplitTransaction) {
+        optimisticData.push(
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport?.reportID}`,
+                value: {...updatedMoneyRequestReport, ...(isTotalIndeterminate && {pendingFields: {total: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}})},
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport?.parentReportID}`,
+                value: getOutstandingChildRequest(updatedMoneyRequestReport),
+            },
+        );
+        successData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport?.reportID}`,
-            value: {...updatedMoneyRequestReport, ...(isTotalIndeterminate && {pendingFields: {total: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}})},
-        },
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport?.parentReportID}`,
-            value: getOutstandingChildRequest(updatedMoneyRequestReport),
-        },
-    );
+            value: {pendingAction: null, ...(isTotalIndeterminate && {pendingFields: {total: iouReport?.pendingFields?.total ?? null}})},
+        });
+    }
     if (updatedReportAction && isOneTransactionThread(transactionThreadReport ?? undefined, iouReport ?? undefined, undefined, isOffline)) {
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
@@ -2357,11 +2367,6 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
             },
         });
     }
-    successData.push({
-        onyxMethod: Onyx.METHOD.MERGE,
-        key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport?.reportID}`,
-        value: {pendingAction: null, ...(isTotalIndeterminate && {pendingFields: {total: iouReport?.pendingFields?.total ?? null}})},
-    });
 
     const optimisticTransaction = {
         ...updatedTransaction,
@@ -2516,7 +2521,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
         },
     });
 
-    if (iouReport) {
+    if (iouReport && !isSplitTransaction) {
         // Reset the iouReport to its original state
         failureData.push({
             onyxMethod: Onyx.METHOD.MERGE,

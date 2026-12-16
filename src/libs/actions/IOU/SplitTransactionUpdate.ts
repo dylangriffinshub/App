@@ -39,10 +39,8 @@ import {
     getParsedComment,
     getParticipantsChatKey,
     getPolicyExpenseChatsByOwnerAccountID,
-    getReimbursableTotal,
     getReportOrDraftReport,
     getTransactionDetails,
-    getUnheldReimbursableTotal,
     isArchivedReport,
     isMoneyRequestReport,
     isPolicyExpenseChat as isPolicyExpenseChatReportUtil,
@@ -1238,20 +1236,6 @@ function updateSplitTransactions({
                     }
                 }
 
-                if (isReverseSplitOperation && transactionIOUReport) {
-                    updateMoneyRequestParamsOnyxData.optimisticData?.push({
-                        onyxMethod: Onyx.METHOD.MERGE,
-                        key: `${ONYXKEYS.COLLECTION.REPORT}${transactionIOUReport.reportID}`,
-                        value: {
-                            total: transactionIOUReport.total,
-                            unheldTotal: transactionIOUReport.unheldTotal,
-                            nonReimbursableTotal: transactionIOUReport.nonReimbursableTotal,
-                            unheldNonReimbursableTotal: transactionIOUReport.unheldNonReimbursableTotal,
-                            reimbursableTotal: getReimbursableTotal(transactionIOUReport),
-                            unheldReimbursableTotal: getUnheldReimbursableTotal(transactionIOUReport),
-                        },
-                    });
-                }
                 hasChanges = true;
             }
 
