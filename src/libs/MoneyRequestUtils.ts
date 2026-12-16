@@ -8,6 +8,7 @@ import type {ValueOf} from 'type-fest';
 import type {ManuallyEnteredScanFields} from './TransactionUtils';
 
 import {convertToBackendAmount, convertToFrontendAmountAsInteger} from './CurrencyUtils';
+import {getCustomUnitSubrates} from './PerDiemRequestUtils';
 import replaceAllDigits from './replaceAllDigits';
 import {isExpenseOrBillReport, isExpenseRequest, isPolicyExpenseChat} from './ReportUtils';
 import {
@@ -298,7 +299,7 @@ function hasDraftUserEdits(transaction: OnyxEntry<Transaction>, options: DraftUs
             // The GPS trip is saved separately and is kept after the flow closes.
             return false;
         case CONST.IOU.REQUEST_TYPE.PER_DIEM:
-            return !!comment?.customUnit?.customUnitRateID || !!comment?.customUnit?.subRates?.length;
+            return !!comment?.customUnit?.customUnitRateID || getCustomUnitSubrates(comment?.customUnit).length > 0;
         case CONST.IOU.REQUEST_TYPE.TIME:
             return comment?.units?.count !== undefined;
         default: {

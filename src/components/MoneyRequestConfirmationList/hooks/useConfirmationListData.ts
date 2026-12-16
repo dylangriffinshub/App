@@ -12,6 +12,7 @@ import {getCategoryDescriptionHint, isCategoryDescriptionRequired} from '@libs/C
 import {isMovingTransactionFromTrackExpense as isMovingTransactionFromTrackExpenseUtil} from '@libs/IOUUtils';
 import {getConfirmationAmount, isConfirmationMerchantRequired, shouldShowConfirmationDate} from '@libs/MoneyRequestUtils';
 import {hasEnabledOptions} from '@libs/OptionsListUtils';
+import {getCustomUnitSubrates} from '@libs/PerDiemRequestUtils';
 import {arePolicyRulesEnabled, isTaxTrackingEnabled} from '@libs/PolicyUtils';
 import {
     getAttendees,
@@ -124,7 +125,7 @@ function useConfirmationListDataWithPolicy({
     const transactionID = transaction?.transactionID;
     const customUnitRateID = getRateID(transaction);
 
-    const subRates = transaction?.comment?.customUnit?.subRates ?? [];
+    const subRates = getCustomUnitSubrates(transaction?.comment?.customUnit);
     const prevSubRates = usePrevious(subRates);
 
     const shouldShowCategories = isTrackExpense

@@ -2,6 +2,7 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 
 import {computePerDiemExpenseAmount} from '@libs/actions/IOU/PerDiem';
+import {getCustomUnitSubrates} from '@libs/PerDiemRequestUtils';
 import type {getAttendees} from '@libs/TransactionUtils';
 import {isFailedScanAmountPlaceholder, isScanning} from '@libs/TransactionUtils';
 
@@ -73,7 +74,7 @@ function useConfirmationAmount({
     const {translate} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
 
-    const subRates = transaction?.comment?.customUnit?.subRates ?? [];
+    const subRates = getCustomUnitSubrates(transaction?.comment?.customUnit);
 
     // The per-diem amount is a sum over the sub-rates, so only a sub-rate change (or a still-empty amount) can move it.
     const shouldCalculatePerDiemAmount = isPerDiemRequest && (iouAmount === 0 || JSON.stringify(prevSubRates) !== JSON.stringify(subRates));

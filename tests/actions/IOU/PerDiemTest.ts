@@ -125,6 +125,18 @@ describe('PerDiem', () => {
             };
             expect(computePerDiemExpenseAmount(customUnit)).toBe(7500);
         });
+
+        it('returns 0 and false without throwing for non-array subRates', () => {
+            const malformedUnit: TransactionCustomUnit = {
+                customUnitID: 'unit1',
+                customUnitRateID: 'rate1',
+                attributes: {dates: {start: '2026-01-01', end: '2026-01-02'}},
+                // @ts-expect-error subRates is intentionally a non-array object from malformed serialized runtime data
+                subRates: {},
+            };
+            expect(computePerDiemExpenseAmount(malformedUnit)).toBe(0);
+            expect(hasCompletePerDiemCustomUnit(malformedUnit)).toBe(false);
+        });
     });
 
     describe('Subrate operations', () => {

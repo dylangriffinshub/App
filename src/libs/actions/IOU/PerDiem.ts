@@ -14,6 +14,7 @@ import {updateIOUOwnerAndTotal} from '@libs/IOUUtils';
 import {validateAmount} from '@libs/MoneyRequestUtils';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import * as NumberUtils from '@libs/NumberUtils';
+import {getCustomUnitSubrates} from '@libs/PerDiemRequestUtils';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import {getPerDiemCustomUnit, getPerDiemRateCustomUnitRate, getReimbursementChoice} from '@libs/PolicyUtils';
 import {getReportActionHtml, getReportActionText} from '@libs/ReportActionsUtils';
@@ -82,7 +83,7 @@ function removeSubrate(transaction: OnyxEntry<OnyxTypes.Transaction>, currentInd
     if (index === -1) {
         return;
     }
-    const existingSubrates = transaction.comment?.customUnit?.subRates ?? [];
+    const existingSubrates = getCustomUnitSubrates(transaction.comment?.customUnit);
 
     const newSubrates = [...existingSubrates];
     newSubrates.splice(index, 1);
@@ -115,7 +116,7 @@ function updateSubrate(transaction: OnyxEntry<OnyxTypes.Transaction>, currentInd
     if (index === -1) {
         return;
     }
-    const existingSubrates = transaction.comment?.customUnit?.subRates ?? [];
+    const existingSubrates = getCustomUnitSubrates(transaction.comment?.customUnit);
 
     if (index >= existingSubrates.length) {
         return;
@@ -164,7 +165,7 @@ function addSubrate(transaction: OnyxEntry<OnyxTypes.Transaction>, currentIndex:
     if (index === -1) {
         return;
     }
-    const existingSubrates = transaction.comment?.customUnit?.subRates ?? [];
+    const existingSubrates = getCustomUnitSubrates(transaction.comment?.customUnit);
 
     if (index !== existingSubrates.length) {
         return;
@@ -192,7 +193,7 @@ function addSubrate(transaction: OnyxEntry<OnyxTypes.Transaction>, currentIndex:
 }
 
 function computePerDiemExpenseAmount(customUnit: TransactionCustomUnit) {
-    const subRates = customUnit.subRates ?? [];
+    const subRates = getCustomUnitSubrates(customUnit);
     return subRates.reduce((total, subRate) => total + subRate.quantity * subRate.rate, 0);
 }
 
@@ -227,13 +228,13 @@ function hasCompletePerDiemCustomUnit(customUnit: TransactionCustomUnit | undefi
         !isEmptyObject(customUnit) &&
         !!customUnit.customUnitID &&
         !!customUnit.customUnitRateID &&
-        (customUnit.subRates ?? []).length > 0 &&
+        getCustomUnitSubrates(customUnit).length > 0 &&
         !isEmptyObject(customUnit.attributes)
     );
 }
 
 function computeDefaultPerDiemExpenseComment(customUnit: TransactionCustomUnit, currency: string) {
-    const subRates = customUnit.subRates ?? [];
+    const subRates = getCustomUnitSubrates(customUnit);
     const subRateComments = subRates.map((subRate) => {
         const rate = subRate.rate ?? 0;
         const rateComment = subRate.name ?? '';

@@ -6,6 +6,7 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import {isValidPerDiemExpenseAmount} from '@libs/actions/IOU/PerDiem';
 import {isCategoryMissing} from '@libs/CategoryUtils';
 import {validateAmount} from '@libs/MoneyRequestUtils';
+import {getCustomUnitSubrates} from '@libs/PerDiemRequestUtils';
 import type {getTagLists as getTagListsFn} from '@libs/PolicyUtils';
 import {canSubmitPerDiemExpenseFromWorkspace} from '@libs/PolicyUtils';
 import {hasEnabledTags, hasMatchingTag} from '@libs/TagsOptionsListUtils';
@@ -262,12 +263,15 @@ function useConfirmationValidation({
             return {errorKey: 'violations.taxOutOfPolicy'};
         }
 
+        // Moving an existing tracked per-diem confirms through ManualConfirmationList with no subrate editor, so per-diem field checks only apply when confirming the per-diem form itself.
+        const shouldValidatePerDiemFields = isPerDiemRequest && !isMovingTransactionFromTrackExpense;
+
         // The per diem form now opens before a destination is picked, so a missing one is flagged inline on its row.
-        if (isPerDiemRequest && !transaction?.comment?.customUnit?.customUnitRateID) {
+        if (shouldValidatePerDiemFields && !transaction?.comment?.customUnit?.customUnitRateID) {
             return {errorKey: 'common.error.fieldRequired'};
         }
 
-        if (isPerDiemRequest && (transaction?.comment?.customUnit?.subRates ?? []).length === 0) {
+        if (shouldValidatePerDiemFields && getCustomUnitSubrates(transaction?.comment?.customUnit).length === 0) {
             return {errorKey: 'iou.error.invalidSubrateLength'};
         }
 
@@ -292,7 +296,7 @@ function useConfirmationValidation({
                 return {errorKey: 'iou.timeTracking.amountTooLargeError'};
             }
 
-            if (isPerDiemRequest && !isValidPerDiemExpenseAmount(transaction?.comment?.customUnit ?? {}, decimals)) {
+            if (shouldValidatePerDiemFields && !isValidPerDiemExpenseAmount(transaction?.comment?.customUnit ?? {}, decimals)) {
                 return {errorKey: 'iou.error.invalidQuantity'};
             }
 

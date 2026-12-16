@@ -279,6 +279,28 @@ describe('useConfirmationValidation', () => {
         expect(result.current.validate()).toEqual({errorKey: 'iou.error.invalidSubrateLength'});
     });
 
+    it('returns invalidSubrateLength without throwing when per-diem has non-array subRates', () => {
+        const {result} = renderHook(() =>
+            useConfirmationValidation({
+                ...baseParams,
+                isPerDiemRequest: true,
+                iouAmount: 10000,
+                transaction: createTransactionBase({
+                    amount: 10000,
+                    comment: {
+                        customUnit: {
+                            customUnitID: 'unit1',
+                            customUnitRateID: 'destination1',
+                            // @ts-expect-error subRates is intentionally a non-array object from malformed serialized runtime data
+                            subRates: {},
+                        },
+                    },
+                }),
+            }),
+        );
+        expect(result.current.validate()).toEqual({errorKey: 'iou.error.invalidSubrateLength'});
+    });
+
     it('returns fieldRequired for per-diem with no destination', () => {
         // Given a per diem expense submitted from the form before a destination was picked
         const {result} = renderHook(() =>
@@ -338,6 +360,30 @@ describe('useConfirmationValidation', () => {
                     isMovingTransactionFromTrackExpense: true,
                     policy: createPolicyWithPerDiemEnabled(),
                     transaction: createTransactionBase(PER_DIEM_TRANSACTION_OVERRIDES),
+                }),
+            );
+            expect(result.current.validate()).toEqual({errorKey: null});
+        });
+
+        it('allows confirming a moved tracked per diem with non-array subRates on a per-diem workspace without deadlocking (non-array subRates)', () => {
+            const {result} = renderHook(() =>
+                useConfirmationValidation({
+                    ...baseParams,
+                    isPerDiemRequest: true,
+                    isMovingTransactionFromTrackExpense: true,
+                    iouAmount: 10000,
+                    policy: createPolicyWithPerDiemEnabled(),
+                    transaction: createTransactionBase({
+                        amount: 10000,
+                        comment: {
+                            customUnit: {
+                                customUnitID: 'perDiemUnit',
+                                customUnitRateID: 'destination1',
+                                // @ts-expect-error subRates is intentionally a non-array object from malformed serialized runtime data
+                                subRates: {},
+                            },
+                        },
+                    }),
                 }),
             );
             expect(result.current.validate()).toEqual({errorKey: null});

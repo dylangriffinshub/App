@@ -4,6 +4,7 @@ import type {Section} from '@components/SelectionList/SelectionListWithSections/
 import CONST from '@src/CONST';
 import type {Policy, Report, Transaction} from '@src/types/onyx';
 import type {CustomUnit, Rate} from '@src/types/onyx/Policy';
+import type {TransactionCustomUnit} from '@src/types/onyx/Transaction';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -181,6 +182,10 @@ function getDestinationForDisplay(customUnit: CustomUnit | undefined, transactio
     return selectedDestination?.name ?? '';
 }
 
+function getCustomUnitSubrates(customUnit: TransactionCustomUnit | undefined): NonNullable<TransactionCustomUnit['subRates']> {
+    return Array.isArray(customUnit?.subRates) ? customUnit.subRates : [];
+}
+
 function getSubratesFields(customUnit: CustomUnit | undefined, transaction: OnyxEntry<Transaction>) {
     const customUnitRateID = transaction?.comment?.customUnit?.customUnitRateID;
     // The form shows an empty subrate row before a destination is picked, so the user can see it is still to fill in.
@@ -188,7 +193,7 @@ function getSubratesFields(customUnit: CustomUnit | undefined, transaction: Onyx
         return [undefined];
     }
     const selectedDestination = getAvailablePerDiemRate(customUnit?.rates?.[customUnitRateID]);
-    const currentSubrates = transaction?.comment?.customUnit?.subRates ?? [];
+    const currentSubrates = getCustomUnitSubrates(transaction?.comment?.customUnit);
     const currentSubrateIDs = new Set(currentSubrates.map(({id}) => id));
     const hasAvailableSubrate = selectedDestination?.subRates?.some(({id}) => !currentSubrateIDs.has(id));
     if (!hasAvailableSubrate) {
@@ -267,4 +272,13 @@ function getTimeDifferenceIntervals(transaction: OnyxEntry<Transaction>) {
 
 export type {Destination, DestinationTreeSection};
 
-export {getCustomUnitID, getDestinationListSections, getDestinationForDisplay, getSubratesFields, getSubratesForDisplay, getTimeForDisplay, getTimeDifferenceIntervals};
+export {
+    getCustomUnitID,
+    getCustomUnitSubrates,
+    getDestinationListSections,
+    getDestinationForDisplay,
+    getSubratesFields,
+    getSubratesForDisplay,
+    getTimeForDisplay,
+    getTimeDifferenceIntervals,
+};
