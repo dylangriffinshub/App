@@ -1,6 +1,7 @@
 import Icon from '@components/Icon';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import RenderHTML from '@components/RenderHTML';
+import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -8,6 +9,7 @@ import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldSuppressPromotionalUI from '@hooks/useShouldSuppressPromotionalUI';
 import useSidePanelState from '@hooks/useSidePanelState';
+import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -42,6 +44,11 @@ type ProductTrainingContextConfig = {
      * Callback to be called when the tooltip is shown
      */
     onShown?: () => void;
+
+    /**
+     * Callback to be called when the tooltip is dismissed (either programmatically or via its close button)
+     */
+    onDismiss?: () => void;
 };
 
 const ProductTrainingContext = createContext<ProductTrainingContextType>({
@@ -182,6 +189,7 @@ function ProductTrainingContextProvider({children}: ChildrenProps) {
 const useProductTrainingContext = (tooltipName: ProductTrainingTooltipName, shouldShow = true, config: ProductTrainingContextConfig = {}) => {
     const context = useContext(ProductTrainingContext);
     const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
     const theme = useTheme();
     const {shouldHideToolTip} = useSidePanelState();
     const {translate} = useLocalize();
@@ -209,6 +217,7 @@ const useProductTrainingContext = (tooltipName: ProductTrainingTooltipName, shou
         if (!shouldShowProductTrainingTooltip) {
             return;
         }
+        config.onDismiss?.();
         const tooltip = TOOLTIPS[tooltipName];
         tooltip.onHideTooltip(isDismissedUsingCloseButton);
     };
@@ -223,14 +232,23 @@ const useProductTrainingContext = (tooltipName: ProductTrainingTooltipName, shou
                 onLayout={config.onShown}
             >
                 <View style={[styles.alignItemsCenter, styles.flexRow, styles.justifyContentCenter, styles.textAlignCenter, styles.gap3, styles.pv2, styles.ph2]}>
-                    <Icon
-                        src={expensifyIcons.Lightbulb}
-                        fill={theme.tooltipHighlightText}
-                        size={CONST.ICON_SIZE.MEDIUM}
-                    />
-                    <View style={[styles.renderHTML, styles.dFlex, styles.flexShrink1]}>
-                        <RenderHTML html={translate(content)} />
-                    </View>
+                    {tooltip.shouldShowNewPrefix ? (
+                        <Text style={[styles.productTrainingTooltipText, styles.flexShrink1, styles.textAlignLeft]}>
+                            <Text style={[styles.productTrainingTooltipText, styles.strong, StyleUtils.getColorStyle(theme.tooltipHighlightText)]}>{translate('common.new')}</Text>{' '}
+                            {translate(content)}
+                        </Text>
+                    ) : (
+                        <>
+                            <Icon
+                                src={expensifyIcons.Lightbulb}
+                                fill={theme.tooltipHighlightText}
+                                size={CONST.ICON_SIZE.MEDIUM}
+                            />
+                            <View style={[styles.renderHTML, styles.dFlex, styles.flexShrink1]}>
+                                <RenderHTML html={translate(content)} />
+                            </View>
+                        </>
+                    )}
                     <PressableWithoutFeedback
                         sentryLabel={CONST.SENTRY_LABEL.PRODUCT_TRAINING.TOOLTIP}
                         shouldUseAutoHitSlop

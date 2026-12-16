@@ -1,30 +1,28 @@
 import {useProductTrainingContext} from '@components/ProductTrainingContext';
-import Text from '@components/Text';
 
 import useBeforeRemove from '@hooks/useBeforeRemove';
-import useLocalize from '@hooks/useLocalize';
-import useStyleUtils from '@hooks/useStyleUtils';
-import useTheme from '@hooks/useTheme';
-import useThemeStyles from '@hooks/useThemeStyles';
 
 import {dismissProductTraining} from '@libs/actions/Welcome';
 
 import CONST from '@src/CONST';
 
-import React, {useEffect, useRef} from 'react';
-import {View} from 'react-native';
+import {useEffect, useRef} from 'react';
 
 /**
  * The tooltip on the workspace menu's Connections item telling users their integrations moved there. Reaching
  * Connections, or leaving the page it was first shown on, counts as dismissing it, so it only shows once.
  */
 function useConnectionsMovedTooltip(shouldShow: boolean, activeRoute: string | undefined, isOnConnectionsPage: boolean, isWorkspacesTabFocused: boolean) {
-    const theme = useTheme();
-    const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
-    const {translate} = useLocalize();
-    const {shouldShowProductTrainingTooltip, hideProductTrainingTooltip} = useProductTrainingContext(CONST.PRODUCT_TRAINING_TOOLTIP_NAMES.CONNECTIONS_MOVED, shouldShow);
     const shownOnRouteRef = useRef<string | undefined>(undefined);
+    const {shouldShowProductTrainingTooltip, hideProductTrainingTooltip, renderProductTrainingTooltip} = useProductTrainingContext(
+        CONST.PRODUCT_TRAINING_TOOLTIP_NAMES.CONNECTIONS_MOVED,
+        shouldShow,
+        {
+            onDismiss: () => {
+                shownOnRouteRef.current = undefined;
+            },
+        },
+    );
 
     useEffect(() => {
         if (shouldShowProductTrainingTooltip && isOnConnectionsPage) {
@@ -57,19 +55,7 @@ function useConnectionsMovedTooltip(shouldShow: boolean, activeRoute: string | u
         hideProductTrainingTooltip();
     };
 
-    const renderTooltipContent = () => (
-        <View
-            fsClass={CONST.FULLSTORY.CLASS.UNMASK}
-            style={[styles.pv2, styles.ph2]}
-        >
-            <Text style={styles.productTrainingTooltipText}>
-                <Text style={[styles.productTrainingTooltipText, styles.strong, StyleUtils.getColorStyle(theme.tooltipHighlightText)]}>{translate('common.new')}</Text>{' '}
-                {translate('productTrainingTooltip.connectionsMoved')}
-            </Text>
-        </View>
-    );
-
-    return {shouldShowTooltip: shouldShowProductTrainingTooltip && !isOnConnectionsPage, hideTooltip, renderTooltipContent};
+    return {shouldShowTooltip: shouldShowProductTrainingTooltip && !isOnConnectionsPage, hideTooltip, renderTooltipContent: renderProductTrainingTooltip};
 }
 
 export default useConnectionsMovedTooltip;

@@ -1,5 +1,7 @@
-import {cleanup, render, renderHook} from '@testing-library/react-native';
+import {cleanup, fireEvent, render, renderHook, screen} from '@testing-library/react-native';
 
+import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import {ProductTrainingContextProvider, useProductTrainingContext} from '@components/ProductTrainingContext';
 import type {ProductTrainingTooltipName} from '@components/ProductTrainingContext/TOOLTIPS';
 
@@ -11,8 +13,10 @@ import {setHasRadio} from '@libs/NetworkState';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {DismissedProductTraining} from '@src/types/onyx';
 
 import type {Ref} from 'react';
+import type {OnyxEntry} from 'react-native-onyx';
 
 import {createRef, useImperativeHandle} from 'react';
 import Onyx from 'react-native-onyx';
@@ -577,6 +581,70 @@ describe('ProductTrainingContextProvider', () => {
 
             // Then the tooltip hides, because product training must not show on behalf of another account
             expect(ref.current?.shouldShowProductTrainingTooltip).toBe(false);
+        });
+
+        it('renders CONNECTIONS_MOVED with the New prefix and dismisses via close button without triggering the outer press', async () => {
+            // Given an un-dismissed CONNECTIONS_MOVED tooltip wrapped in an outer pressable like EducationalTooltip
+            Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
+            const date = new Date();
+            Onyx.set(ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING, {
+                [CONST.MIGRATED_USER_WELCOME_MODAL]: {
+                    timestamp: DateUtils.getDBTime(date.valueOf()),
+                },
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            const onOuterTooltipPress = jest.fn();
+            const onDismiss = jest.fn();
+            const {CONNECTIONS_MOVED} = CONST.PRODUCT_TRAINING_TOOLTIP_NAMES;
+
+            function ConnectionsTooltipConsumer() {
+                const {shouldShowProductTrainingTooltip, renderProductTrainingTooltip} = useProductTrainingContext(CONNECTIONS_MOVED, true, {onDismiss});
+                return (
+                    <PressableWithoutFeedback
+                        accessibilityLabel="Outer tooltip"
+                        role={CONST.ROLE.TOOLTIP}
+                        sentryLabel={CONST.SENTRY_LABEL.TOOLTIP.EDUCATION_TOOLTIP}
+                        onPress={onOuterTooltipPress}
+                    >
+                        {shouldShowProductTrainingTooltip ? renderProductTrainingTooltip() : null}
+                    </PressableWithoutFeedback>
+                );
+            }
+
+            render(
+                <LocaleContextProvider>
+                    <ProductTrainingContextProvider>
+                        <ConnectionsTooltipConsumer />
+                    </ProductTrainingContextProvider>
+                </LocaleContextProvider>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the shared renderer displays "New", the connectionsMoved text, and the dismiss close button
+            expect(screen.getByText(/New\s+All your connections in one place/)).toBeOnTheScreen();
+            const closeButton = screen.getByRole(CONST.ROLE.BUTTON, {name: 'No thanks'});
+            expect(closeButton).toBeOnTheScreen();
+
+            // When the user presses the close button
+            fireEvent.press(closeButton);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the tooltip hides, calls onDismiss, records dismissedMethod: 'x', and does not invoke the outer press handler
+            expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: 'No thanks'})).not.toBeOnTheScreen();
+            expect(onDismiss).toHaveBeenCalledTimes(1);
+            expect(onOuterTooltipPress).not.toHaveBeenCalled();
+
+            const dismissedTooltipsOnyxState = await new Promise<OnyxEntry<DismissedProductTraining>>((resolve) => {
+                const connection = Onyx.connect({
+                    key: ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING,
+                    callback: (dismissedTooltips) => {
+                        connection.unsubscribe();
+                        resolve(dismissedTooltips);
+                    },
+                });
+            });
+            expect(dismissedTooltipsOnyxState?.[CONNECTIONS_MOVED]).toMatchObject({dismissedMethod: 'x'});
         });
     });
 });

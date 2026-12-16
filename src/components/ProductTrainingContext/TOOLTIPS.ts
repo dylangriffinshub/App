@@ -41,6 +41,11 @@ type TooltipData = {
     shouldShow: (props: ShouldShowConditionProps) => boolean;
 
     /**
+     * Highlights the tooltip copy with a leading bold "New" badge instead of the default lightbulb + HTML body.
+     */
+    shouldShowNewPrefix?: boolean;
+
+    /**
      * How long a dismissal suppresses the tooltip, in milliseconds. Omit it for tooltips that are dismissed
      * permanently, which is the default.
      */
@@ -112,6 +117,7 @@ const TOOLTIPS: Record<ProductTrainingTooltipName, TooltipData> = {
         onHideTooltip: (isDismissedUsingCloseButton = false) => dismissProductTraining(CONNECTIONS_MOVED, isDismissedUsingCloseButton),
         name: CONNECTIONS_MOVED,
         priority: 1650,
+        shouldShowNewPrefix: true,
         // The workspace menu limits it to members who can read Connections
         shouldShow: () => true,
     },
