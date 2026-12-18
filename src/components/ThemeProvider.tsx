@@ -8,6 +8,8 @@ import themes from '@styles/theme';
 import ThemeContext from '@styles/theme/context/ThemeContext';
 import type {ThemePreferenceWithoutSystem} from '@styles/theme/types';
 
+import CONST from '@src/CONST';
+
 import React, {useEffect} from 'react';
 
 type ThemeProviderProps = React.PropsWithChildren & {
@@ -26,13 +28,20 @@ function ThemeProvider({children, theme: staticThemePreference}: ThemeProviderPr
 
     useEffect(() => {
         /*
-         * For static themes we don't want to apply the autofill input style globally
-         * SignInPageLayout uses static theme and handles this differently.
+         * For static themes we don't want to replace the global autofill input style.
+         * Subtrees with a different theme (such as SignInPage) adapt via CSS `light-dark()`
+         * driven by their nearest `ColorSchemeWrapper` `color-scheme`.
          */
         if (staticThemePreference) {
             return;
         }
-        DomUtils.addCSS(DomUtils.getAutofilledInputStyle(theme.text), 'autofill-input');
+        DomUtils.addCSS(
+            DomUtils.getAutofilledInputStyle(theme.text, '', {
+                light: themes[CONST.THEME.LIGHT].text,
+                dark: themes[CONST.THEME.DARK].text,
+            }),
+            'autofill-input',
+        );
 
         // staticThemePreference as it is a property that does not change we don't need it in the dependency array
         // eslint-disable-next-line react-hooks/exhaustive-deps

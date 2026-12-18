@@ -1,4 +1,5 @@
 import type GetActiveElement from './types';
+import type {AutofillColorSchemeColors} from './types';
 
 const getActiveElement: GetActiveElement = () => document.activeElement;
 
@@ -36,11 +37,22 @@ const addCSS = (css: string, styleId: string) => {
 };
 
 /**
- * Customizes the background and text colors for autofill inputs in Chrome
+ * Customizes the background and text colors for autofill inputs in Chrome and Safari.
  * Chrome on iOS does not support the autofill pseudo class because it is a non-standard webkit feature.
- * We should rely on the chrome-autofilled property being added to the input when users use auto-fill
+ * We should rely on the chrome-autofilled property being added to the input when users use auto-fill.
+ * When light/dark scheme colors are provided, `light-dark()` lets each subtree follow its nearest
+ * `ColorSchemeWrapper` `color-scheme` without mutating `document.body` or injecting override sheets.
  */
-const getAutofilledInputStyle = (inputTextColor: string, cssSelector = '') => `
+const getAutofilledInputStyle = (inputTextColor: string, cssSelector = '', colorSchemeTextColors?: AutofillColorSchemeColors) => {
+    const textColorDeclarations = colorSchemeTextColors
+        ? `-webkit-text-fill-color: ${inputTextColor};
+        -webkit-text-fill-color: light-dark(${colorSchemeTextColors.light}, ${colorSchemeTextColors.dark});
+        caret-color: ${inputTextColor};
+        caret-color: light-dark(${colorSchemeTextColors.light}, ${colorSchemeTextColors.dark});`
+        : `-webkit-text-fill-color: ${inputTextColor};
+        caret-color: ${inputTextColor};`;
+
+    return `
    ${cssSelector} input[chrome-autofilled],
     ${cssSelector} input[chrome-autofilled]:hover,
     ${cssSelector} input[chrome-autofilled]:focus,
@@ -60,10 +72,10 @@ const getAutofilledInputStyle = (inputTextColor: string, cssSelector = '') => `
     ${cssSelector} select:-webkit-autofill:hover,
     ${cssSelector} select:-webkit-autofill:focus {
         -webkit-background-clip: text;
-        -webkit-text-fill-color: ${inputTextColor};
-        caret-color: ${inputTextColor};
+        ${textColorDeclarations}
     }
 `;
+};
 
 export default {
     addCSS,

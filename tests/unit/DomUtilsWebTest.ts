@@ -65,4 +65,18 @@ describe('web DomUtils', () => {
         );
         expect(css.slice(css.indexOf('{')).replaceAll(/\s+/g, ' ').trim()).toBe(`{ -webkit-background-clip: text; -webkit-text-fill-color: ${color}; caret-color: ${color}; }`);
     });
+
+    it('emits light-dark() autofill declarations with a fallback when color-scheme colors are provided', () => {
+        // Given a light fallback color and both light/dark color-scheme text colors
+        const fallbackColor = '#002E22';
+        const colorSchemeTextColors = {light: '#002E22', dark: '#E7ECE9'};
+
+        // When the production generator builds CSS for the global autofill stylesheet
+        const css = DomUtils.getAutofilledInputStyle(fallbackColor, '', colorSchemeTextColors);
+
+        // Then every supported control/state keeps the fallback immediately followed by light-dark() for text and caret colors
+        expect(css.slice(css.indexOf('{')).replaceAll(/\s+/g, ' ').trim()).toBe(
+            `{ -webkit-background-clip: text; -webkit-text-fill-color: ${fallbackColor}; -webkit-text-fill-color: light-dark(${colorSchemeTextColors.light}, ${colorSchemeTextColors.dark}); caret-color: ${fallbackColor}; caret-color: light-dark(${colorSchemeTextColors.light}, ${colorSchemeTextColors.dark}); }`,
+        );
+    });
 });
