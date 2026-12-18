@@ -1,4 +1,4 @@
-import {canReportActionTriggerUnreadMarker, isReportActionFromCurrentUser, isReportActionUnread, shouldHideNewMarker} from '@libs/ReportActionsUtils';
+import {canReportActionTriggerUnreadMarker, isManualMarkUnreadGap, isReportActionFromCurrentUser, isReportActionUnread, shouldHideNewMarker} from '@libs/ReportActionsUtils';
 
 import CONST from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
@@ -31,6 +31,10 @@ type ShouldDisplayNewMarkerOnReportActionParams = {
 
     /** The reportActionID the user explicitly marked as unread, if any */
     manuallyMarkedUnreadReportActionID?: string | null;
+
+    /** Whether unreadMarkerTime represents a deliberate 1ms-gap manual mark-as-unread boundary */
+    isManualMarkUnreadBoundary?: boolean;
+
     /** Whether the app window is focused */
     hasWindowFocus?: boolean;
 };
@@ -51,6 +55,7 @@ const shouldDisplayNewMarkerOnReportAction = ({
     prevUnreadMarkerReportActionID,
     isPrevUnreadMarkerReportActionPresent = false,
     manuallyMarkedUnreadReportActionID,
+    isManualMarkUnreadBoundary = false,
     hasWindowFocus = true,
 }: ShouldDisplayNewMarkerOnReportActionParams): boolean => {
     // While a manual mark is active, the marked action is the sole anchor: every other action is suppressed.
@@ -103,6 +108,11 @@ const shouldDisplayNewMarkerOnReportAction = ({
     const shouldIgnoreUnreadForCurrentUserMessage = isNewMessage || isPreviouslyOptimistic || isDifferentUnread;
 
     if (isFromCurrentUser) {
+        // A 1ms-gap lastReadTime identifies a manual mark even when the client-only anchor is absent or cleared
+        // (whole-chat LHN mark, return trip via openReport, refresh, or another device).
+        if (isManualMarkUnreadBoundary) {
+            return !isPreviouslyOptimistic && !isDifferentUnread;
+        }
         // Only move/keep the marker on a self-authored action when one already exists in this session.
         // An explicit mark-as-unread bypasses this guard via the early return at the top of the function.
         if (prevUnreadMarkerReportActionID) {
@@ -120,6 +130,9 @@ export default shouldDisplayNewMarkerOnReportAction;
 type GetUnreadMarkerReportActionParams = {
     /** The visible report actions to scan */
     visibleReportActions: OnyxTypes.ReportAction[];
+
+    /** The full sorted actions list, used so hidden actions at unreadMarkerTime still veto paired writes */
+    allReportActions?: OnyxTypes.ReportAction[];
 
     /** Index of the earliest message received while offline; also limits the newest-first scan range */
     earliestReceivedOfflineMessageIndex: number | undefined;
@@ -158,6 +171,7 @@ type GetUnreadMarkerReportActionParams = {
  */
 const getUnreadMarkerReportAction = ({
     visibleReportActions,
+    allReportActions,
     earliestReceivedOfflineMessageIndex,
     currentUserAccountID,
     prevSortedVisibleReportActionsObjects,
@@ -181,6 +195,8 @@ const getUnreadMarkerReportAction = ({
         : undefined;
     const activeManuallyMarkedUnreadReportActionID =
         manuallyMarkedUnreadReportAction && !shouldHideNewMarker(manuallyMarkedUnreadReportAction, isOffline) ? manuallyMarkedUnreadReportActionID : null;
+
+    const isManualMarkUnreadBoundary = !activeManuallyMarkedUnreadReportActionID && isManualMarkUnreadGap([allReportActions ?? visibleReportActions], unreadMarkerTime);
 
     // Lets the caller tell "the anchor was deleted, so relocate the marker" apart from "the anchor is still
     // around, so another self-authored action must not steal it".
@@ -226,6 +242,7 @@ const getUnreadMarkerReportAction = ({
                 prevUnreadMarkerReportActionID,
                 isPrevUnreadMarkerReportActionPresent,
                 manuallyMarkedUnreadReportActionID: activeManuallyMarkedUnreadReportActionID,
+                isManualMarkUnreadBoundary,
                 hasWindowFocus,
             });
 

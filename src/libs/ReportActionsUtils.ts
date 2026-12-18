@@ -1859,6 +1859,9 @@ function shouldReportActionBeVisible(
 
 /** Whether an action can automatically create an unread divider for this account. */
 function canReportActionTriggerUnreadMarker(reportAction: ReportAction, currentUserAccountID: number): boolean {
+    if (isCreatedAction(reportAction)) {
+        return false;
+    }
     if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.REIMBURSED)) {
         const recipients = getOriginalMessage(reportAction)?.actionableForAccountIDs;
         // Older actions have no recipient metadata, so preserve their existing behavior.
@@ -1870,6 +1873,34 @@ function canReportActionTriggerUnreadMarker(reportAction: ReportAction, currentU
 /** A loaded action that can be the boundary of a manual unread mark. Deleted actions and whispers never move lastVisibleActionCreated, so they can't anchor a mark. */
 function isActionVisibleForUnreadMark(action: OnyxInputOrEntry<ReportAction>): action is ReportAction {
     return !!action?.created && !isDeletedAction(action) && (!isWhisperAction(action) || action.actionName === CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER);
+}
+
+/**
+ * Mark as unread stores lastReadTime exactly 1ms before the chosen action, so that gap is a deliberate mark
+ * even when the action is from the current user or the client-only manual anchor is absent or cleared.
+ * A gap that lands on a loaded action is not a mark: reject writes its action at T and the comment at T+1ms, with lastReadTime at T.
+ */
+function isManualMarkUnreadGap(actionGroups: Array<Array<OnyxInputOrEntry<ReportAction>>>, lastReadTime: string | undefined, lastVisibleActionCreated?: string): boolean {
+    if (!lastReadTime) {
+        return false;
+    }
+    const markedActionCreated = DateUtils.addMillisecondsFromDateTime(lastReadTime, 1);
+    let hasBoundaryAction = !!lastVisibleActionCreated && lastVisibleActionCreated === markedActionCreated;
+
+    for (const actions of actionGroups) {
+        for (const action of actions) {
+            if (!isActionVisibleForUnreadMark(action)) {
+                continue;
+            }
+            if (action.created === lastReadTime) {
+                return false;
+            }
+            if (action.created === markedActionCreated) {
+                hasBoundaryAction = true;
+            }
+        }
+    }
+    return hasBoundaryAction;
 }
 
 /**
@@ -6809,6 +6840,7 @@ export {
     shouldHideNewMarker,
     canReportActionTriggerUnreadMarker,
     isActionVisibleForUnreadMark,
+    isManualMarkUnreadGap,
     shouldReportActionBeVisible,
     isReportActionVisible,
     isReportActionVisibleAsLastAction,

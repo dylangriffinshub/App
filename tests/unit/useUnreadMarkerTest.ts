@@ -282,4 +282,38 @@ describe('useUnreadMarker', () => {
         expect(newestFirstResult.current.unreadMarkerReportActionID).toBe('unread');
         expect(oldestFirstResult.current.unreadMarkerReportActionID).toBe('unread');
     });
+
+    it('shows the marker on a single self-authored message when lastReadTime is a 1ms manual-mark gap with no manual anchor', () => {
+        // Given a one-message chat sent by the current user, marked unread as a whole chat or reopened after openReport cleared the client-only anchor
+        mockLastReadTime = '2023-01-01 10:59:59.999';
+        const created = makeAction('created', {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, actorAccountID: OTHER_USER_ACCOUNT_ID, created: '2023-01-01 10:00:00.000'});
+        const ownMessage = makeAction('own-only', {actorAccountID: CURRENT_USER_ACCOUNT_ID, created: '2023-01-01 11:00:00.000'});
+
+        const {result} = renderUnreadMarker({
+            sortedVisibleReportActions: [ownMessage, created],
+            sortedReportActions: [ownMessage, created],
+        });
+
+        expect(result.current.unreadMarkerReportActionID).toBe('own-only');
+        expect(result.current.unreadMarkerReportActionIndex).toBe(0);
+    });
+
+    it('shows the marker immediately when a live unreadAction event sets a 1ms manual-mark gap for a single self-authored message', () => {
+        mockLastReadTime = '2023-01-01 11:00:00.000';
+        const created = makeAction('created', {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, actorAccountID: OTHER_USER_ACCOUNT_ID, created: '2023-01-01 10:00:00.000'});
+        const ownMessage = makeAction('own-only', {actorAccountID: CURRENT_USER_ACCOUNT_ID, created: '2023-01-01 11:00:00.000'});
+
+        const {result} = renderUnreadMarker({
+            sortedVisibleReportActions: [ownMessage, created],
+            sortedReportActions: [ownMessage, created],
+        });
+        expect(result.current.unreadMarkerReportActionID).toBeNull();
+
+        act(() => {
+            DeviceEventEmitter.emit(`unreadAction_${REPORT_ID}`, '2023-01-01 10:59:59.999');
+        });
+
+        expect(result.current.unreadMarkerReportActionID).toBe('own-only');
+        expect(result.current.unreadMarkerReportActionIndex).toBe(0);
+    });
 });

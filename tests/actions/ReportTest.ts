@@ -1334,6 +1334,35 @@ describe('actions/Report', () => {
                 expect.anything(),
             );
         });
+
+        it('ignores a CREATED action from another user when marking a single self-authored chat unread', async () => {
+            // Given a DM created by another user where the current user sent the only message
+            const createdAction = createMock<OnyxTypes.ReportAction>({
+                reportActionID: 'created-action',
+                actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+                actorAccountID: 2,
+                created: '2023-01-01 10:00:00.000',
+            });
+            const ownOnlyMessage = {...comment, reportActionID: 'own-only-message', actorAccountID: currentUserAccountID, created: '2023-01-01 13:00:00.000'};
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+                lastVisibleActionCreated: ownOnlyMessage.created,
+                lastReadTime: ownOnlyMessage.created,
+                lastActorAccountID: currentUserAccountID,
+            });
+            await waitForBatchedUpdates();
+
+            // When the user marks the whole chat unread from the LHN
+            await markCommentAsUnreadWithStoredReports(reportID, {createdAction, ownOnlyMessage}, createMock<OnyxTypes.ReportAction>({}), currentUserAccountID);
+
+            // Then the unread boundary targets the message instead of CREATED, without storing a client-only anchor
+            expect(apiWriteSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.MARK_AS_UNREAD,
+                expect.objectContaining({reportActionID: ownOnlyMessage.reportActionID, lastReadTime: DateUtils.subtractMillisecondsFromDateTime(ownOnlyMessage.created, 1)}),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([expect.objectContaining({value: expect.objectContaining({manuallyMarkedUnreadReportActionID: null})})]),
+                }),
+            );
+        });
     });
 
     it('sends the last visible action id when a newer other-user action is past lastVisibleActionCreated', async () => {

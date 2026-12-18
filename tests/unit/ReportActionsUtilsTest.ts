@@ -9664,6 +9664,95 @@ describe('ReportActionsUtils', () => {
                 }),
             ).toEqual([null, -1]);
         });
+
+        it('places the marker on a single self-authored message when unreadMarkerTime is a 1ms manual-mark gap without a client-only anchor', () => {
+            // Given a one-message chat sent by the current user, marked unread as a whole chat (or reopened after openReport cleared the client-only anchor)
+            const created = makeAction({reportActionID: 'created', actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, actorAccountID: 99, created: '2023-01-01 10:00:00.000'});
+            const ownMessage = makeAction({reportActionID: 'own-only', actorAccountID: currentUserAccountID, created: '2023-01-01 11:00:00.000'});
+            const unreadMarkerTimeAtManualGap = '2023-01-01 10:59:59.999';
+
+            for (const isReversed of [false, true]) {
+                const visibleReportActions = isReversed ? [created, ownMessage] : [ownMessage, created];
+                expect(
+                    getUnreadMarkerReportAction({
+                        ...baseScanParams,
+                        visibleReportActions,
+                        allReportActions: visibleReportActions,
+                        unreadMarkerTime: unreadMarkerTimeAtManualGap,
+                        manuallyMarkedUnreadReportActionID: null,
+                        isReversed,
+                    }),
+                ).toEqual([ownMessage.reportActionID, visibleReportActions.indexOf(ownMessage)]);
+            }
+        });
+
+        it('does not treat a 1ms gap as a manual mark when another action in allReportActions sits at unreadMarkerTime', () => {
+            // Given a paired write (e.g. reject action at T hidden from visible rows and comment at T+1ms, with lastReadTime at T)
+            const hiddenActionAtReadTime = makeAction({reportActionID: 'paired-write', actorAccountID: 99, created: '2023-01-01 10:59:59.999'});
+            const ownMessage = makeAction({reportActionID: 'own-after-paired', actorAccountID: currentUserAccountID, created: '2023-01-01 11:00:00.000'});
+
+            expect(
+                getUnreadMarkerReportAction({
+                    ...baseScanParams,
+                    visibleReportActions: [ownMessage],
+                    allReportActions: [ownMessage, hiddenActionAtReadTime],
+                    unreadMarkerTime: '2023-01-01 10:59:59.999',
+                    manuallyMarkedUnreadReportActionID: null,
+                }),
+            ).toEqual([null, -1]);
+        });
+
+        it('skips CREATED actions so an unread creation row never absorbs the marker from the chat message', () => {
+            // Given a DM created by another user where the current user sent the only message, even with a legacy read time before CREATED
+            const created = makeAction({reportActionID: 'created', actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, actorAccountID: 99, created: '2023-01-01 10:00:00.000'});
+            const ownMessage = makeAction({reportActionID: 'own-only', actorAccountID: currentUserAccountID, created: '2023-01-01 11:00:00.000'});
+
+            expect(
+                getUnreadMarkerReportAction({
+                    ...baseScanParams,
+                    visibleReportActions: [ownMessage, created],
+                    allReportActions: [ownMessage, created],
+                    unreadMarkerTime: '2023-01-01 09:59:59.999',
+                    manuallyMarkedUnreadReportActionID: null,
+                }),
+            ).toEqual([ownMessage.reportActionID, 0]);
+        });
+
+        it('skips a CREATED action sharing the same timestamp as an incoming message', () => {
+            const created = makeAction({reportActionID: 'created', actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, actorAccountID: 99, created: '2023-01-01 11:00:00.000'});
+            const incoming = makeAction({reportActionID: 'incoming', actorAccountID: 99, created: '2023-01-01 11:00:00.000'});
+
+            expect(
+                getUnreadMarkerReportAction({
+                    ...baseScanParams,
+                    visibleReportActions: [incoming, created],
+                    allReportActions: [incoming, created],
+                    unreadMarkerTime: '2023-01-01 10:59:59.999',
+                    manuallyMarkedUnreadReportActionID: null,
+                }),
+            ).toEqual([incoming.reportActionID, 0]);
+        });
+
+        it('still suppresses a just-confirmed optimistic self-message even when unreadMarkerTime lands 1ms before it', () => {
+            const confirmed = makeAction({reportActionID: 'confirmed-id', actorAccountID: currentUserAccountID, pendingAction: null, created: '2023-01-01 11:00:00.000'});
+            const prevConfirmed = makeAction({
+                reportActionID: 'confirmed-id',
+                actorAccountID: currentUserAccountID,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                created: '2023-01-01 10:59:59.999',
+            });
+
+            expect(
+                getUnreadMarkerReportAction({
+                    ...baseScanParams,
+                    visibleReportActions: [confirmed],
+                    allReportActions: [confirmed],
+                    prevSortedVisibleReportActionsObjects: {[confirmed.reportActionID]: prevConfirmed},
+                    unreadMarkerTime: '2023-01-01 10:59:59.999',
+                    manuallyMarkedUnreadReportActionID: null,
+                }),
+            ).toEqual([null, -1]);
+        });
     });
 
     describe('getCompanyCardConsentExpiringMessage', () => {

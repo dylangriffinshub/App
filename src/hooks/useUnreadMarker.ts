@@ -136,6 +136,7 @@ function useUnreadMarker({
 
     const scanned = getUnreadMarkerReportAction({
         visibleReportActions: sortedVisibleReportActions,
+        allReportActions: sortedReportActions,
         earliestReceivedOfflineMessageIndex,
         currentUserAccountID,
         prevSortedVisibleReportActionsObjects,

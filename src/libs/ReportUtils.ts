@@ -220,7 +220,7 @@ import {
     isActionableJoinRequestPending,
     isActionableTrackExpense,
     isActionOfType,
-    isActionVisibleForUnreadMark,
+    isManualMarkUnreadGap,
     isCreatedSupportTicketReportAction,
     isCreatedTaskReportAction,
     isCurrentActionUnread,
@@ -11617,27 +11617,11 @@ function generateIsEmptyReport(report: OnyxEntry<Report>, isReportArchived: bool
  * A gap that lands on a loaded action is not a mark: reject writes its action at T and the comment at T+1ms, with lastReadTime at T.
  */
 function isManualMarkUnreadTime(lastReadTime: string, lastVisibleActionCreated: string | undefined, reportIDs: Array<string | undefined>): boolean {
-    const markedActionCreated = DateUtils.addMillisecondsFromDateTime(lastReadTime, 1);
-    let hasBoundaryAction = !!lastVisibleActionCreated && lastVisibleActionCreated === markedActionCreated;
-
-    for (const reportID of reportIDs) {
-        if (!reportID) {
-            continue;
-        }
-        const actions = allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`];
-        for (const action of Object.values(actions ?? {})) {
-            if (!isActionVisibleForUnreadMark(action)) {
-                continue;
-            }
-            if (action.created === lastReadTime) {
-                return false;
-            }
-            if (action.created === markedActionCreated) {
-                hasBoundaryAction = true;
-            }
-        }
-    }
-    return hasBoundaryAction;
+    const actionGroups = reportIDs.flatMap((reportID) => {
+        const actions = reportID ? allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`] : undefined;
+        return actions ? [Object.values(actions)] : [];
+    });
+    return isManualMarkUnreadGap(actionGroups, lastReadTime, lastVisibleActionCreated);
 }
 
 // We need oneTransactionThreadReport to get the correct last visible action created

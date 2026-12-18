@@ -3685,6 +3685,7 @@ function markCommentAsUnread({reportID, report, oneTransactionThreadReport: tran
     const reportActionsFromOtherUsers = Object.values(reportActions ?? {}).filter(
         (current) =>
             !ReportActionsUtils.isDeletedAction(current) &&
+            !ReportActionsUtils.isCreatedAction(current) &&
             current.actorAccountID !== currentUserAccountID &&
             // Whisper action doesn't affect lastVisibleActionCreated, so skip whisper action except actionable mention whisper
             (!ReportActionsUtils.isWhisperAction(current) || current.actionName === CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER),
