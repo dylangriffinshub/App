@@ -227,3 +227,11 @@
 - Upstream PR/issue: N/A, changes 1 and 3 fix the Android fallback added by patch `006`, and change 4 fixes the header check added by patch `015`
 - E/App issue: https://github.com/Expensify/App/issues/108656
 - PR introducing patch: https://github.com/Expensify/App/pull/108742
+
+### [@shopify+flash-list+2.3.2+019+clear-pending-autoscroll-when-disabled.patch](@shopify+flash-list+2.3.2+019+clear-pending-autoscroll-when-disabled.patch)
+
+- Reason: Clears `pendingAutoscrollToBottom` and prevents `scrollToEnd` from running once `maintainVisibleContentPosition.autoscrollToBottomThreshold` is unset or negative (`< 0`). Previously, `useBoundDetection` skipped clearing `pendingAutoscrollToBottom` when `autoscrollToBottomThreshold` dropped below `0`, and `runAutoScrollToBottomCheck` did not re-check the threshold before or inside its queued `requestAnimationFrame`. That forced callers such as `useReportActionsOpeningPosition` to keep `autoscrollToBottomThreshold: 0`, which stays active and re-arms `scrollToEnd` on later viewport resizes (for example when the Android keyboard hides and reopens across background/resume, jumping an inverted expense view back to its visual top).
+- Files changed: `dist/recyclerview/hooks/useBoundDetection.js`, `src/recyclerview/hooks/useBoundDetection.ts`.
+- Upstream PR/issue: TBD
+- E/App issue: https://github.com/Expensify/App/issues/109984
+- PR introducing patch: TBD

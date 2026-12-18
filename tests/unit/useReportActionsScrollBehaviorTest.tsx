@@ -582,8 +582,8 @@ describe('useReportActionsScrollBehavior', () => {
                 result.current.onLoad();
             });
 
-            // The threshold must drop to 0 (not undefined) so FlashList keeps clearing its internal pending-autoscroll flag.
-            expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBe(0);
+            // The threshold must drop to undefined so FlashList disables boundary autoscroll instead of jumping back to top on resize.
+            expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBeUndefined();
         });
 
         it('releases autoscroll-to-top once when report actions finish loading after mount', async () => {
@@ -609,7 +609,7 @@ describe('useReportActionsScrollBehavior', () => {
             expect(requestFrame).toHaveBeenCalledTimes(1);
             expect(cancelFrame).not.toHaveBeenCalledWith(frameID);
             act(() => requestFrame.mock.calls.at(0)?.[0](0));
-            expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBe(0);
+            expect(result.current.maintainVisibleContentPosition?.autoscrollToBottomThreshold).toBeUndefined();
             cancelFrame.mockRestore();
         });
 

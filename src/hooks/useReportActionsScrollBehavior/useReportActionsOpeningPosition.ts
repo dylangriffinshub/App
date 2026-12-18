@@ -95,10 +95,12 @@ function useReportActionsOpeningPosition({
 
     const maintainVisibleContentPosition = {
         disabled: !shouldMaintainVisibleContentPosition,
-        // Focus-to-top mode: once autoscroll is released, keep the threshold at 0 rather than
-        // removing it — FlashList only clears its pending-autoscroll flag while threshold >= 0,
-        // otherwise the next content change (e.g. mark-as-unread) scrolls back to top.
-        ...(shouldFocusToTopOnMount ? {autoscrollToBottomThreshold: shouldAutoscrollToBottom ? CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD : 0, animateAutoScrollToBottom: false} : {}),
+        // Focus-to-top mode: once initial autoscroll is released, omit the threshold so FlashList
+        // disables boundary autoscroll (patched in useBoundDetection to clear pendingAutoscrollToBottom)
+        // instead of re-arming scrollToEnd on viewport resizes such as background/resume.
+        ...(shouldFocusToTopOnMount
+            ? {autoscrollToBottomThreshold: shouldAutoscrollToBottom ? CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD : undefined, animateAutoScrollToBottom: false}
+            : {}),
     };
 
     // Clear the shouldScrollToLatest route param once it is latched above, so a later remount of this report doesn't pull

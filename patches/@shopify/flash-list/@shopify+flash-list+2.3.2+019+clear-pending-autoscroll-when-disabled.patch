@@ -1,0 +1,83 @@
+diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useBoundDetection.js b/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useBoundDetection.js
+--- a/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useBoundDetection.js
++++ b/node_modules/@shopify/flash-list/dist/recyclerview/hooks/useBoundDetection.js
+@@ -43,6 +43,9 @@
+         const { onEndReached, onStartReached, maintainVisibleContentPosition, horizontal, onEndReachedThreshold: onEndReachedThresholdProp, onStartReachedThreshold: onStartReachedThresholdProp, } = recyclerViewManager.props;
+         // Skip all calculations if neither callback is provided and autoscroll is disabled
+         const autoscrollToBottomThreshold = (_a = maintainVisibleContentPosition === null || maintainVisibleContentPosition === void 0 ? void 0 : maintainVisibleContentPosition.autoscrollToBottomThreshold) !== null && _a !== void 0 ? _a : -1;
++        if (autoscrollToBottomThreshold < 0) {
++            pendingAutoscrollToBottom.current = false;
++        }
+         if (!onEndReached && !onStartReached && autoscrollToBottomThreshold < 0) {
+             return;
+         }
+@@ -100,6 +103,12 @@
+         }
+     }, [recyclerViewManager]);
+     const runAutoScrollToBottomCheck = useCallback(() => {
++        var _a, _b;
++        const autoscrollToBottomThreshold = (_b = (_a = recyclerViewManager.props.maintainVisibleContentPosition) === null || _a === void 0 ? void 0 : _a.autoscrollToBottomThreshold) !== null && _b !== void 0 ? _b : -1;
++        if (autoscrollToBottomThreshold < 0) {
++            pendingAutoscrollToBottom.current = false;
++            return;
++        }
+         // Suppress MVCP autoscroll while a programmatic scrollToIndex is in
+         // flight. FlashList disables offset projection at the start of
+         // scrollToIndex and reenables it ~200-300ms after settling. Without
+@@ -111,9 +120,13 @@
+         if (pendingAutoscrollToBottom.current) {
+             pendingAutoscrollToBottom.current = false;
+             requestAnimationFrame(() => {
+-                var _a, _b, _c;
+-                const shouldAnimate = (_b = (_a = recyclerViewManager.props.maintainVisibleContentPosition) === null || _a === void 0 ? void 0 : _a.animateAutoScrollToBottom) !== null && _b !== void 0 ? _b : true;
+-                (_c = scrollViewRef.current) === null || _c === void 0 ? void 0 : _c.scrollToEnd({
++                var _a, _b, _c, _d, _e;
++                const currentThreshold = (_b = (_a = recyclerViewManager.props.maintainVisibleContentPosition) === null || _a === void 0 ? void 0 : _a.autoscrollToBottomThreshold) !== null && _b !== void 0 ? _b : -1;
++                if (currentThreshold < 0) {
++                    return;
++                }
++                const shouldAnimate = (_d = (_c = recyclerViewManager.props.maintainVisibleContentPosition) === null || _c === void 0 ? void 0 : _c.animateAutoScrollToBottom) !== null && _d !== void 0 ? _d : true;
++                (_e = scrollViewRef.current) === null || _e === void 0 ? void 0 : _e.scrollToEnd({
+                     animated: shouldAnimate && !recyclerViewManager.ignoreScrollEvents,
+                 });
+             });
+diff --git a/node_modules/@shopify/flash-list/src/recyclerview/hooks/useBoundDetection.ts b/node_modules/@shopify/flash-list/src/recyclerview/hooks/useBoundDetection.ts
+--- a/node_modules/@shopify/flash-list/src/recyclerview/hooks/useBoundDetection.ts
++++ b/node_modules/@shopify/flash-list/src/recyclerview/hooks/useBoundDetection.ts
+@@ -67,6 +67,9 @@
+     const autoscrollToBottomThreshold =
+       maintainVisibleContentPosition?.autoscrollToBottomThreshold ?? -1;
+ 
++    if (autoscrollToBottomThreshold < 0) {
++      pendingAutoscrollToBottom.current = false;
++    }
+     if (!onEndReached && !onStartReached && autoscrollToBottomThreshold < 0) {
+       return;
+     }
+@@ -141,6 +144,13 @@
+   }, [recyclerViewManager]);
+ 
+   const runAutoScrollToBottomCheck = useCallback(() => {
++    const autoscrollToBottomThreshold =
++      recyclerViewManager.props.maintainVisibleContentPosition
++        ?.autoscrollToBottomThreshold ?? -1;
++    if (autoscrollToBottomThreshold < 0) {
++      pendingAutoscrollToBottom.current = false;
++      return;
++    }
+     // Suppress MVCP autoscroll while a programmatic scrollToIndex is in
+     // flight. FlashList disables offset projection at the start of
+     // scrollToIndex and reenables it ~200-300ms after settling. Without
+@@ -152,6 +162,12 @@
+     if (pendingAutoscrollToBottom.current) {
+       pendingAutoscrollToBottom.current = false;
+       requestAnimationFrame(() => {
++        const currentThreshold =
++          recyclerViewManager.props.maintainVisibleContentPosition
++            ?.autoscrollToBottomThreshold ?? -1;
++        if (currentThreshold < 0) {
++          return;
++        }
+         const shouldAnimate =
+           recyclerViewManager.props.maintainVisibleContentPosition
+             ?.animateAutoScrollToBottom ?? true;

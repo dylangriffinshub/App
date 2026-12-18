@@ -14,10 +14,11 @@ import {useActionListContext} from '@pages/inbox/ActionListContext';
 import CONST from '@src/CONST';
 
 import type {ComponentRef} from 'react';
-import type {View} from 'react-native';
+import type {AppStateStatus, View} from 'react-native';
 import type Reanimated from 'react-native-reanimated';
 
-import {useEffect, useRef} from 'react';
+import {useEffect, useEffectEvent, useRef} from 'react';
+import {AppState, TextInput} from 'react-native';
 import {useKeyboardHandler} from 'react-native-keyboard-controller';
 import {scrollTo, useAnimatedRef, useSharedValue} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
@@ -25,6 +26,7 @@ import {scheduleOnRN} from 'react-native-worklets';
 import type UseCenterFocusedField from './types';
 
 type MeasurableNode = Pick<ComponentRef<typeof View>, 'measureInWindow'>;
+type FocusedInput = ReturnType<typeof TextInput.State.currentlyFocusedInput>;
 
 function isMeasurable(node: unknown): node is MeasurableNode {
     return typeof node === 'object' && node !== null && 'measureInWindow' in node && typeof node.measureInWindow === 'function';
@@ -53,6 +55,8 @@ const useCenterFocusedField: UseCenterFocusedField = () => {
     const keyboardHeight = useSharedValue(0);
     const keyboardProgress = useSharedValue(0);
     const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+    const focusedInputRef = useRef<FocusedInput>(null);
+    const appStateRef = useRef(AppState.currentState);
 
     const getScrollTargets = () => {
         const list = getListRef()?.current;
@@ -76,15 +80,20 @@ const useCenterFocusedField: UseCenterFocusedField = () => {
         timeoutRef.current = null;
     };
 
+    const stopCentering = () => {
+        focusedInputRef.current = null;
+        stopFollowingKeyboard();
+        // Otherwise the module keeps this field's callback, and the shared values it holds, after the field is gone
+        if (stopCenteringPreviousField === stopCentering) {
+            stopCenteringPreviousField = undefined;
+        }
+    };
+
     useEffect(
         () => () => {
-            stopFollowingKeyboard();
-            // Otherwise the module keeps this field's callback, and the shared values it holds, after the field is gone
-            if (stopCenteringPreviousField === stopFollowingKeyboard) {
-                stopCenteringPreviousField = undefined;
-            }
+            stopCentering();
         },
-        [stopFollowingKeyboard],
+        [stopCentering],
     );
 
     const scrollFieldToCenter = () => {
@@ -157,9 +166,12 @@ const useCenterFocusedField: UseCenterFocusedField = () => {
     );
 
     const centerField = () => {
-        stopCenteringPreviousField?.();
+        if (stopCenteringPreviousField !== stopCentering) {
+            stopCenteringPreviousField?.();
+        }
         stopFollowingKeyboard();
-        stopCenteringPreviousField = stopFollowingKeyboard;
+        focusedInputRef.current = TextInput.State.currentlyFocusedInput();
+        stopCenteringPreviousField = stopCentering;
 
         // The keyboard is already up when focus moves between fields, so the list has its final size
         if (isKeyboardShownRef.current) {
@@ -195,6 +207,29 @@ const useCenterFocusedField: UseCenterFocusedField = () => {
         // keyboard, opened for another input like the composer, would move the list to this field.
         timeoutRef.current = setTimeout(stopFollowingKeyboard, CONST.MAX_TRANSITION_DURATION_MS);
     };
+
+    // Preserved native focus skips onFocus when returning from background, so re-center or re-arm keyboard following
+    // when TextInput.State confirms this field's native input still owns focus.
+    const handleAppStateChange = useEffectEvent((nextAppState: AppStateStatus) => {
+        const prevAppState = appStateRef.current;
+        appStateRef.current = nextAppState;
+        if (!prevAppState?.match(/inactive|background/) || nextAppState !== 'active') {
+            return;
+        }
+        const focusedInput = focusedInputRef.current;
+        if (!focusedInput || TextInput.State.currentlyFocusedInput() !== focusedInput) {
+            focusedInputRef.current = null;
+            return;
+        }
+        centerField();
+    });
+
+    useEffect(() => {
+        const appStateSubscription = AppState.addEventListener('change', handleAppStateChange);
+        return () => {
+            appStateSubscription.remove();
+        };
+    }, []);
 
     return {fieldRef, centerField};
 };
