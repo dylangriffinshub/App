@@ -4,7 +4,8 @@ import React from 'react';
 
 import GenericPressable from './BaseGenericPressable';
 
-function NativeGenericPressable({ref, ...props}: PressableProps) {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- shouldRenderAsNonNativeButton is used on web only
+function NativeGenericPressable({ref, shouldRenderAsNonNativeButton, ...props}: PressableProps) {
     return (
         <GenericPressable
             focusable

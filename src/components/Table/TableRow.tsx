@@ -365,6 +365,7 @@ export default function TableRow({
                 style={tableRowPressableStyles}
                 interactive={interactive}
                 shouldAllowTextSelection={shouldAllowTextSelection}
+                shouldRenderAsNonNativeButton
                 disabled={isDisabled}
                 hoverStyle={tableRowPressableHoverStyle}
                 onHoverIn={enableHoverStyle}

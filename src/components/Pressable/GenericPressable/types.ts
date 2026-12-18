@@ -175,6 +175,14 @@ type PressableProps = RNPressableProps &
          */
         shouldAllowTextSelection?: boolean;
 
+        /**
+         * Renders a `role="button"` pressable as a non-native `<div>` on web instead of a native `<button>`.
+         * Table rows use this so switching between `role="row"` and `role="button"` across layout breakpoints
+         * keeps the same DOM node mounted (and avoids nesting interactive controls inside a native `<button>`).
+         * @default false
+         */
+        shouldRenderAsNonNativeButton?: boolean;
+
         /** Renders the pressable as a link to this route on web, so it can be opened in a new tab */
         linkRoute?: Route;
 

@@ -169,28 +169,46 @@ type CellElementProps = {
 function assignCellColumnIndexes(node: React.ReactNode): React.ReactNode {
     let nextColumnIndex = 1;
 
-    const tagCells = (currentNode: React.ReactNode): React.ReactNode =>
-        React.Children.map(currentNode, (child) => {
-            if (!React.isValidElement<CellElementProps>(child)) {
-                return child;
+    const tagNode = (currentNode: React.ReactNode): React.ReactNode => {
+        if (Array.isArray(currentNode)) {
+            return currentNode.map(tagNode);
+        }
+
+        if (!React.isValidElement<CellElementProps>(currentNode)) {
+            return currentNode;
+        }
+
+        if (currentNode.props.role === CONST.ROLE.CELL) {
+            const columnIndex = nextColumnIndex;
+            nextColumnIndex += 1;
+
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            return React.cloneElement(currentNode, {'aria-colindex': columnIndex});
+        }
+
+        const childNodes = currentNode.props.children;
+        if (childNodes != null) {
+            if (Array.isArray(childNodes)) {
+                const taggedChildren = childNodes.map(tagNode);
+                if (taggedChildren.every((child, index) => child === childNodes.at(index))) {
+                    return currentNode;
+                }
+                // Spread variadic children so React preserves the original tree shape and keys instead of
+                // wrapping them in a React.Children.map array with synthetic `.0` keys across layout switches.
+                return React.cloneElement(currentNode, undefined, ...taggedChildren);
             }
 
-            if (child.props.role === CONST.ROLE.CELL) {
-                const columnIndex = nextColumnIndex;
-                nextColumnIndex += 1;
-
-                // eslint-disable-next-line @typescript-eslint/naming-convention
-                return React.cloneElement(child, {'aria-colindex': columnIndex});
+            const taggedChild = tagNode(childNodes);
+            if (taggedChild === childNodes) {
+                return currentNode;
             }
+            return React.cloneElement(currentNode, undefined, taggedChild);
+        }
 
-            if (child.props.children != null) {
-                return React.cloneElement(child, undefined, tagCells(child.props.children));
-            }
+        return currentNode;
+    };
 
-            return child;
-        });
-
-    return tagCells(node);
+    return tagNode(node);
 }
 
 export {

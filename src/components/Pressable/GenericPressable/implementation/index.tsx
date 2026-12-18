@@ -11,7 +11,14 @@ import React, {useLayoutEffect, useRef} from 'react';
 
 import GenericPressable from './BaseGenericPressable';
 
-function WebGenericPressable({focusable = true, ref, sentryLabel, 'aria-busy': explicitAriaBusy, ...props}: PressableProps) {
+function WebGenericPressable({
+    focusable = true,
+    ref,
+    sentryLabel,
+    'aria-busy': explicitAriaBusy,
+    shouldRenderAsNonNativeButton: shouldForceNonNativeButton = false,
+    ...props
+}: PressableProps) {
     const accessible = (props.accessible ?? props.accessible === undefined) ? true : props.accessible;
     // Not every accessibilityRole is a valid `role`. React Native Web reads accessibilityRole itself, so only "link" is copied to
     // `role`, because BaseGenericPressable checks `role` for its Enter key handler.
@@ -20,9 +27,10 @@ function WebGenericPressable({focusable = true, ref, sentryLabel, 'aria-busy': e
         role = props.accessibilityRole === CONST.ROLE.LINK ? CONST.ROLE.LINK : undefined;
     }
     // React Native Web maps role="button" to a native <button>. Safari clears the native text range
-    // before the click handler can suppress row navigation, so render a div and restore the ARIA role.
+    // before the click handler can suppress row navigation, and table rows need a stable <div> across
+    // role="row" / role="button" breakpoint switches, so render a div and restore the ARIA role.
     const effectiveRole = props.accessibilityRole ?? props.role;
-    const shouldRenderAsNonNativeButton = props.shouldAllowTextSelection && effectiveRole === CONST.ROLE.BUTTON;
+    const shouldRenderAsNonNativeButton = (props.shouldAllowTextSelection || shouldForceNonNativeButton) && effectiveRole === CONST.ROLE.BUTTON;
 
     // react-native-web's Pressable always sets aria-disabled from its own `disabled` prop,
     // overriding any explicit aria-disabled we pass. We pass fullDisabled (not isDisabled) to
@@ -68,6 +76,7 @@ function WebGenericPressable({focusable = true, ref, sentryLabel, 'aria-busy': e
             // and shorten interaction selectors. See patches/sentry-core/ before removing or renaming it.
             dataSet={{
                 tag: 'pressable',
+                ...(shouldRenderAsNonNativeButton && !props.shouldAllowTextSelection && {[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}),
                 ...(props.noDragArea && {dragArea: false}),
                 ...(sentryLabel && {sentryLabel}),
                 ...props.dataSet,

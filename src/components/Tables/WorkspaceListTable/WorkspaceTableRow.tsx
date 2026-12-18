@@ -52,6 +52,7 @@ export default function WorkspaceRow({item, shouldUseNarrowTableLayout, rowIndex
     const threeDotsMenuRef = useRef<ThreeDotsMenuHandle>(null);
 
     const isTableSemanticsEnabled = shouldUseTableSemantics(shouldUseNarrowTableLayout);
+    const cellAccessibilityProps = getCellAccessibilityProps(isTableSemanticsEnabled);
 
     const formattedOwnerName = item.ownerName ?? '';
     const formattedWorkspaceType = getUserFriendlyWorkspaceType(item.type, translate);
@@ -130,16 +131,20 @@ export default function WorkspaceRow({item, shouldUseNarrowTableLayout, rowIndex
         >
             {({hovered}) => (
                 <>
-                    {shouldUseNarrowTableLayout && (
-                        <View style={[styles.flex1, styles.flexRow, styles.gap3, styles.alignItemsCenter]}>
-                            <WorkspaceAvatar
-                                name={item.title}
-                                source={item.icon}
-                                avatarID={item.policyID}
-                                size={CONST.AVATAR_SIZE.DEFAULT}
-                                imageStyles={styles.alignSelfCenter}
-                            />
+                    {/* Keep cell slots stable across narrow and wide layouts so the row menu (and leading cell) stay mounted. */}
+                    <View
+                        style={[shouldUseNarrowTableLayout && styles.flex1, styles.flexRow, styles.gap3, styles.alignItemsCenter]}
+                        {...cellAccessibilityProps}
+                    >
+                        <WorkspaceAvatar
+                            name={item.title}
+                            source={item.icon}
+                            avatarID={item.policyID}
+                            size={shouldUseNarrowTableLayout ? CONST.AVATAR_SIZE.DEFAULT : CONST.AVATAR_SIZE.SMALL}
+                            imageStyles={styles.alignSelfCenter}
+                        />
 
+                        {shouldUseNarrowTableLayout ? (
                             <View style={[styles.flex1, styles.gap1]}>
                                 <TextWithTooltip
                                     shouldShowTooltip
@@ -158,86 +163,64 @@ export default function WorkspaceRow({item, shouldUseNarrowTableLayout, rowIndex
                                     </Text>
                                 </View>
                             </View>
+                        ) : (
+                            <View style={[styles.flexRow, styles.gap2, styles.alignItemsCenter, styles.flex1]}>
+                                <TextWithTooltip
+                                    shouldShowTooltip
+                                    text={item.title}
+                                    style={[itemDeletedStyles, styles.flexShrink1]}
+                                />
+                                {item.isDefault && DefaultWorkspaceBadge}
+                                {item.isJoinRequestPending && JoinRequestPendingBadge}
+                            </View>
+                        )}
+                    </View>
 
-                            {!item.isJoinRequestPending && ThreeDotsMenuWithBrickRoadIndicator}
-
-                            <Icon
-                                src={icons.ArrowRight}
-                                fill={theme.icon}
-                                additionalStyles={[styles.alignSelfCenter, !hovered && styles.opacitySemiTransparent]}
-                                width={variables.iconSizeNormal}
-                                height={variables.iconSizeNormal}
+                    {!shouldUseNarrowTableLayout && (
+                        <View
+                            style={[styles.flex1, styles.flexRow, styles.gap2, styles.alignItemsCenter]}
+                            {...cellAccessibilityProps}
+                        >
+                            <UserAvatar
+                                source={item.ownerAvatar}
+                                accountID={item.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID}
+                                size={CONST.AVATAR_SIZE.XXX_SMALL}
+                            />
+                            <WorkspacesListRowDisplayName
+                                isDeleted={item.isDeleted}
+                                ownerName={formattedOwnerName}
                             />
                         </View>
                     )}
 
                     {!shouldUseNarrowTableLayout && (
-                        <>
-                            <View
-                                style={[styles.flexRow, styles.gap3, styles.alignItemsCenter]}
-                                {...getCellAccessibilityProps(isTableSemanticsEnabled)}
+                        <View
+                            style={[styles.flex1, styles.flexRow, styles.alignItemsCenter]}
+                            {...cellAccessibilityProps}
+                        >
+                            <Text
+                                numberOfLines={1}
+                                style={itemDeletedStyles}
                             >
-                                <WorkspaceAvatar
-                                    name={item.title}
-                                    source={item.icon}
-                                    avatarID={item.policyID}
-                                    size={CONST.AVATAR_SIZE.SMALL}
-                                    imageStyles={styles.alignSelfCenter}
-                                />
-                                <View style={[styles.flexRow, styles.gap2, styles.alignItemsCenter, styles.flex1]}>
-                                    <TextWithTooltip
-                                        shouldShowTooltip
-                                        text={item.title}
-                                        style={[itemDeletedStyles, styles.flexShrink1]}
-                                    />
-                                    {item.isDefault && DefaultWorkspaceBadge}
-                                    {item.isJoinRequestPending && JoinRequestPendingBadge}
-                                </View>
-                            </View>
-
-                            <View
-                                style={[styles.flex1, styles.flexRow, styles.gap2, styles.alignItemsCenter]}
-                                {...getCellAccessibilityProps(isTableSemanticsEnabled)}
-                            >
-                                <UserAvatar
-                                    source={item.ownerAvatar}
-                                    accountID={item.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID}
-                                    size={CONST.AVATAR_SIZE.XXX_SMALL}
-                                />
-                                <WorkspacesListRowDisplayName
-                                    isDeleted={item.isDeleted}
-                                    ownerName={formattedOwnerName}
-                                />
-                            </View>
-
-                            <View
-                                style={[styles.flex1, styles.flexRow, styles.alignItemsCenter]}
-                                {...getCellAccessibilityProps(isTableSemanticsEnabled)}
-                            >
-                                <Text
-                                    numberOfLines={1}
-                                    style={itemDeletedStyles}
-                                >
-                                    {formattedWorkspaceType}
-                                </Text>
-                            </View>
-
-                            <View
-                                style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentEnd, styles.gap3, styles.wAuto]}
-                                {...getCellAccessibilityProps(isTableSemanticsEnabled)}
-                            >
-                                {!item.isJoinRequestPending && ThreeDotsMenuWithBrickRoadIndicator}
-
-                                <Icon
-                                    src={icons.ArrowRight}
-                                    fill={theme.icon}
-                                    additionalStyles={[styles.alignSelfCenter, !hovered && styles.opacitySemiTransparent]}
-                                    width={variables.iconSizeNormal}
-                                    height={variables.iconSizeNormal}
-                                />
-                            </View>
-                        </>
+                                {formattedWorkspaceType}
+                            </Text>
+                        </View>
                     )}
+
+                    <View
+                        style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentEnd, styles.gap3, styles.wAuto]}
+                        {...cellAccessibilityProps}
+                    >
+                        {!item.isJoinRequestPending && ThreeDotsMenuWithBrickRoadIndicator}
+
+                        <Icon
+                            src={icons.ArrowRight}
+                            fill={theme.icon}
+                            additionalStyles={[styles.alignSelfCenter, !hovered && styles.opacitySemiTransparent]}
+                            width={variables.iconSizeNormal}
+                            height={variables.iconSizeNormal}
+                        />
+                    </View>
                 </>
             )}
         </Table.Row>
