@@ -24,7 +24,7 @@ import IntlStore from '@src/languages/IntlStore';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import * as API from '@src/libs/API';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {OriginalMessageIOU, Policy, PolicyTagLists, RecentWaypoint, Report, ReportActions, Rule} from '@src/types/onyx';
+import type {OriginalMessageIOU, Policy, PolicyCategories, PolicyTagLists, RecentWaypoint, Report, ReportActions, Rule} from '@src/types/onyx';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {ReportActionsCollectionDataSet} from '@src/types/onyx/ReportAction';
 import type Transaction from '@src/types/onyx/Transaction';
@@ -5250,6 +5250,337 @@ describe('actions/Duplicate', () => {
             // And the source report's optimistic total only counts the first copy, instead of a total rebuilt from the report before any copy
             const updatedSourceReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${sourceExpenseReport.reportID}`);
             expect(updatedSourceReport?.total).toBe(-1300);
+        });
+
+        it('should keep copies on unarchived workspace C and support mixed, closed, archived, and no-default selections via sourceTargetContext', async () => {
+            const policyA: Policy = {
+                ...mockPolicy,
+                id: 'POLICY_ARCHIVE_A',
+                name: 'Workspace A',
+                archivedDate: '2026-12-01 00:00:00.000',
+            };
+            const policyB: Policy = {
+                ...mockPolicy,
+                id: 'POLICY_DEFAULT_B',
+                name: 'Workspace B',
+            };
+            const policyC: Policy = {
+                ...mockPolicy,
+                id: 'POLICY_UNARCHIVED_C',
+                name: 'Workspace C',
+                archivedDate: undefined,
+            };
+            const categoriesB: PolicyCategories = {DefaultCat: {name: 'DefaultCat', enabled: true, areCommentsRequired: false, externalID: '', origin: ''}};
+            const categoriesC: PolicyCategories = {SourceCat: {name: 'SourceCat', enabled: true, areCommentsRequired: false, externalID: '', origin: ''}};
+            const chatA: Report = {
+                ...createRandomReport(60, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                reportID: 'pec_a',
+                policyID: policyA.id,
+                ownerAccountID: RORY_ACCOUNT_ID,
+            };
+            const chatB: Report = {
+                ...createRandomReport(61, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                reportID: 'pec_b',
+                policyID: policyB.id,
+                ownerAccountID: RORY_ACCOUNT_ID,
+            };
+            const chatC: Report = {
+                ...createRandomReport(62, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                reportID: 'pec_c',
+                policyID: policyC.id,
+                ownerAccountID: RORY_ACCOUNT_ID,
+            };
+            const reportA: Report = {
+                ...createRandomReport(63),
+                reportID: 'rpt_a',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                policyID: policyA.id,
+                chatReportID: chatA.reportID,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+            const reportC1: Report = {
+                ...createRandomReport(64),
+                reportID: 'rpt_c1',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                policyID: policyC.id,
+                chatReportID: chatC.reportID,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+            const reportC2: Report = {
+                ...createRandomReport(65),
+                reportID: 'rpt_c2',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                policyID: policyC.id,
+                chatReportID: chatC.reportID,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+            const txC1a: Transaction = {...createRandomTransaction(1), transactionID: 'tx_c1a', reportID: reportC1.reportID, category: 'SourceCat', amount: -100, currency: 'USD'};
+            const txC1b: Transaction = {...createRandomTransaction(2), transactionID: 'tx_c1b', reportID: reportC1.reportID, category: 'SourceCat', amount: -200, currency: 'USD'};
+            const txC2: Transaction = {...createRandomTransaction(3), transactionID: 'tx_c2', reportID: reportC2.reportID, category: 'SourceCat', amount: -300, currency: 'USD'};
+            const txA: Transaction = {...createRandomTransaction(4), transactionID: 'tx_a', reportID: reportA.reportID, amount: -400, currency: 'USD'};
+            const txUnreported: Transaction = {...createRandomTransaction(5), transactionID: 'tx_unreported', reportID: CONST.REPORT.UNREPORTED_REPORT_ID, amount: -500, currency: 'USD'};
+
+            const allReports = {
+                [`${ONYXKEYS.COLLECTION.REPORT}${chatA.reportID}`]: chatA,
+                [`${ONYXKEYS.COLLECTION.REPORT}${chatB.reportID}`]: chatB,
+                [`${ONYXKEYS.COLLECTION.REPORT}${chatC.reportID}`]: chatC,
+                [`${ONYXKEYS.COLLECTION.REPORT}${reportA.reportID}`]: reportA,
+                [`${ONYXKEYS.COLLECTION.REPORT}${reportC1.reportID}`]: reportC1,
+                [`${ONYXKEYS.COLLECTION.REPORT}${reportC2.reportID}`]: reportC2,
+            };
+            const allPolicies = {
+                [`${ONYXKEYS.COLLECTION.POLICY}${policyA.id}`]: policyA,
+                [`${ONYXKEYS.COLLECTION.POLICY}${policyB.id}`]: policyB,
+                [`${ONYXKEYS.COLLECTION.POLICY}${policyC.id}`]: policyC,
+            };
+            const allPolicyCategories = {
+                [`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyB.id}`]: categoriesB,
+                [`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyC.id}`]: categoriesC,
+            };
+            const allTransactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${txC1a.transactionID}`]: txC1a,
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${txC1b.transactionID}`]: txC1b,
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${txC2.transactionID}`]: txC2,
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${txA.transactionID}`]: txA,
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${txUnreported.transactionID}`]: txUnreported,
+            };
+
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL});
+            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.POLICY, allPolicies);
+            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, allReports);
+            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.POLICY_CATEGORIES, allPolicyCategories);
+            await waitForBatchedUpdates();
+
+            const runBulkDuplicate = (
+                ids: string[],
+                overrides: {
+                    targetPolicy?: Policy;
+                    targetReport?: Report;
+                    policies?: Record<string, Policy>;
+                    reportNVPs?: Record<string, {private_isArchived?: string}>;
+                } = {},
+            ) =>
+                bulkDuplicateExpenses({
+                    isVendorMatchingBetaEnabled: false,
+                    personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                    conciergeChat: undefined,
+                    transactionIDs: ids,
+                    allTransactions,
+                    sourcePolicyIDMap: {},
+                    targetPolicy: overrides.targetPolicy,
+                    targetPolicyCategories: categoriesB,
+                    targetPolicyTags: {},
+                    targetReport: overrides.targetReport,
+                    policyTagList: {},
+                    personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
+                    isASAPSubmitBetaEnabled: false,
+                    introSelected: undefined,
+                    quickAction: undefined,
+                    policyRecentlyUsedCurrencies: [],
+                    isSelfTourViewed: false,
+                    transactionDrafts: undefined,
+                    recentWaypoints: [],
+                    currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                    currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                    currentUserLocalCurrency: undefined,
+                    delegateAccountID: undefined,
+                    isTrackIntentUser: false,
+                    formatPhoneNumber,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    participantsPolicyTags: {},
+                    rules: undefined,
+                    sourceTargetContext: {
+                        allReports,
+                        searchData: undefined,
+                        allPolicies: overrides.policies ?? allPolicies,
+                        allReportNameValuePairs: overrides.reportNVPs ?? {},
+                        allPolicyCategories,
+                        allPolicyTags: {},
+                    },
+                });
+
+            // 1. Two expenses on unarchived workspace C stay on report C1 (not fallback default B)
+            runBulkDuplicate([txC1a.transactionID, txC1b.transactionID], {targetPolicy: policyB, targetReport: chatB});
+            await waitForBatchedUpdates();
+            let requestCalls = writeSpy.mock.calls.filter(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY));
+            expect(requestCalls).toHaveLength(2);
+            expect(requestCalls.map((call) => call[1].iouReportID)).toEqual([reportC1.reportID, reportC1.reportID]);
+
+            // 2. Mixed selection (C1 + C2 + archived A + unreported) routes each copy to its own eligible destination
+            writeSpy.mockClear();
+            runBulkDuplicate([txC1a.transactionID, txC2.transactionID, txA.transactionID, txUnreported.transactionID], {targetPolicy: policyB, targetReport: chatB});
+            await waitForBatchedUpdates();
+            requestCalls = writeSpy.mock.calls.filter(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY));
+            const trackCalls = writeSpy.mock.calls.filter(isWriteMockCallForCommand(WRITE_COMMANDS.TRACK_EXPENSE));
+            expect(requestCalls).toHaveLength(3);
+            expect(trackCalls).toHaveLength(1);
+            expect(requestCalls.map((call) => call[1].chatReportID)).toEqual([chatC.reportID, chatC.reportID, chatB.reportID]);
+            expect(requestCalls.map((call) => call[1].iouReportID)).toEqual([reportC1.reportID, reportC2.reportID, expect.not.stringMatching(/^rpt_/)]);
+
+            // 3. No default policy still keeps unarchived workspace C expenses on C1 (not self-DM)
+            writeSpy.mockClear();
+            runBulkDuplicate([txC1a.transactionID], {targetPolicy: undefined, targetReport: undefined});
+            await waitForBatchedUpdates();
+            requestCalls = writeSpy.mock.calls.filter(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY));
+            expect(requestCalls).toHaveLength(1);
+            expect(requestCalls.at(0)?.[1].iouReportID).toBe(reportC1.reportID);
+            expect(writeSpy.mock.calls.filter(isWriteMockCallForCommand(WRITE_COMMANDS.TRACK_EXPENSE))).toHaveLength(0);
+
+            // 4. Archiving C falls back to B; unarchiving C routes back to C1
+            const archivedPolicies = {
+                ...allPolicies,
+                [`${ONYXKEYS.COLLECTION.POLICY}${policyC.id}`]: {...policyC, archivedDate: '2026-12-10 00:00:00.000'},
+            };
+            writeSpy.mockClear();
+            runBulkDuplicate([txC1a.transactionID], {targetPolicy: policyB, targetReport: chatB, policies: archivedPolicies});
+            await waitForBatchedUpdates();
+            requestCalls = writeSpy.mock.calls.filter(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY));
+            expect(requestCalls).toHaveLength(1);
+            expect(requestCalls.at(0)?.[1].chatReportID).toBe(chatB.reportID);
+        });
+
+        it('should group submitted workspace C reports onto one new report in workspace chat C and fall back when C chat is archived', async () => {
+            const policyB: Policy = {...mockPolicy, id: 'POLICY_DEF_B', name: 'Workspace B'};
+            const policyC: Policy = {...mockPolicy, id: 'POLICY_SRC_C', name: 'Workspace C', archivedDate: undefined};
+            const chatB: Report = {...createRandomReport(70, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT), reportID: 'chat_def_b', policyID: policyB.id, ownerAccountID: RORY_ACCOUNT_ID};
+            const chatC: Report = {...createRandomReport(71, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT), reportID: 'chat_src_c', policyID: policyC.id, ownerAccountID: RORY_ACCOUNT_ID};
+            const submittedC1: Report = {
+                ...createRandomReport(72),
+                reportID: 'sub_c1',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                policyID: policyC.id,
+                chatReportID: chatC.reportID,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            };
+            const submittedC2: Report = {
+                ...submittedC1,
+                reportID: 'sub_c2',
+            };
+            const tx1: Transaction = {...createRandomTransaction(1), transactionID: 'sub_tx_1', reportID: submittedC1.reportID, amount: -100, currency: 'USD'};
+            const tx2: Transaction = {...createRandomTransaction(2), transactionID: 'sub_tx_2', reportID: submittedC2.reportID, amount: -200, currency: 'USD'};
+            const allReports = {
+                [`${ONYXKEYS.COLLECTION.REPORT}${chatB.reportID}`]: chatB,
+                [`${ONYXKEYS.COLLECTION.REPORT}${chatC.reportID}`]: chatC,
+                [`${ONYXKEYS.COLLECTION.REPORT}${submittedC1.reportID}`]: submittedC1,
+                [`${ONYXKEYS.COLLECTION.REPORT}${submittedC2.reportID}`]: submittedC2,
+            };
+            const allPolicies = {
+                [`${ONYXKEYS.COLLECTION.POLICY}${policyB.id}`]: policyB,
+                [`${ONYXKEYS.COLLECTION.POLICY}${policyC.id}`]: policyC,
+            };
+            const allTransactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${tx1.transactionID}`]: tx1,
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${tx2.transactionID}`]: tx2,
+            };
+
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL});
+            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.POLICY, allPolicies);
+            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, allReports);
+            await waitForBatchedUpdates();
+
+            // When two expenses from different submitted reports in C are duplicated with default B
+            bulkDuplicateExpenses({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                conciergeChat: undefined,
+                transactionIDs: [tx1.transactionID, tx2.transactionID],
+                allTransactions,
+                sourcePolicyIDMap: {},
+                targetPolicy: policyB,
+                targetPolicyCategories: {},
+                targetPolicyTags: {},
+                targetReport: chatB,
+                policyTagList: {},
+                personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
+                isASAPSubmitBetaEnabled: false,
+                introSelected: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                isSelfTourViewed: false,
+                transactionDrafts: undefined,
+                recentWaypoints: [],
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participantsPolicyTags: {},
+                rules: undefined,
+                sourceTargetContext: {
+                    allReports,
+                    searchData: undefined,
+                    allPolicies,
+                    allReportNameValuePairs: {},
+                    allPolicyCategories: {},
+                    allPolicyTags: {},
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // Then both copies land on the same new report in workspace chat C
+            let requestCalls = writeSpy.mock.calls.filter(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY));
+            expect(requestCalls).toHaveLength(2);
+            expect(requestCalls.at(0)?.[1].chatReportID).toBe(chatC.reportID);
+            expect(requestCalls.at(1)?.[1].chatReportID).toBe(chatC.reportID);
+            expect(requestCalls.at(0)?.[1].iouReportID).toBe(requestCalls.at(1)?.[1].iouReportID);
+
+            // And when workspace chat C is archived, they fall back to workspace chat B
+            writeSpy.mockClear();
+            bulkDuplicateExpenses({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                conciergeChat: undefined,
+                transactionIDs: [tx1.transactionID, tx2.transactionID],
+                allTransactions,
+                sourcePolicyIDMap: {},
+                targetPolicy: policyB,
+                targetPolicyCategories: {},
+                targetPolicyTags: {},
+                targetReport: chatB,
+                policyTagList: {},
+                personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
+                isASAPSubmitBetaEnabled: false,
+                introSelected: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                isSelfTourViewed: false,
+                transactionDrafts: undefined,
+                recentWaypoints: [],
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participantsPolicyTags: {},
+                rules: undefined,
+                sourceTargetContext: {
+                    allReports,
+                    searchData: undefined,
+                    allPolicies,
+                    allReportNameValuePairs: {
+                        [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatC.reportID}`]: {private_isArchived: '2026-12-10 00:00:00.000'},
+                    },
+                    allPolicyCategories: {},
+                    allPolicyTags: {},
+                },
+            });
+            await waitForBatchedUpdates();
+            requestCalls = writeSpy.mock.calls.filter(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY));
+            expect(requestCalls).toHaveLength(2);
+            expect(requestCalls.at(0)?.[1].chatReportID).toBe(chatB.reportID);
+            expect(requestCalls.at(1)?.[1].chatReportID).toBe(chatB.reportID);
         });
     });
 

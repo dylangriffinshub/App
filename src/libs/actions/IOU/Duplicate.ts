@@ -26,11 +26,14 @@ import {
     buildOptimisticResolvedDuplicatesReportAction,
     buildTransactionThread,
     canAddTransaction,
+    canDuplicateExpenseIntoSourceReport,
     generateReportID,
+    getPolicyExpenseChat,
     getReimbursableTotal,
     getTransactionDetails,
     isArchivedReport,
     isExpenseReport,
+    isPolicyExpenseChat,
 } from '@libs/ReportUtils';
 import {isTransactionEntry} from '@libs/SearchUIUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
@@ -1416,6 +1419,155 @@ function duplicateReport({
     }
 }
 
+type BulkDuplicateSourceTargetContext = {
+    allReports: OnyxCollection<OnyxTypes.Report>;
+    searchData: SearchResultDataType | undefined;
+    allPolicies: OnyxCollection<OnyxTypes.Policy>;
+    allReportNameValuePairs: OnyxCollection<OnyxTypes.ReportNameValuePairs>;
+    allPolicyCategories: OnyxCollection<OnyxTypes.PolicyCategories>;
+    allPolicyTags: OnyxCollection<OnyxTypes.PolicyTagLists>;
+};
+
+type ResolvedDuplicateTarget = {
+    targetPolicy: OnyxEntry<OnyxTypes.Policy>;
+    targetReport: OnyxEntry<OnyxTypes.Report>;
+};
+
+type BulkDuplicateTargetGroup = ResolvedDuplicateTarget & {
+    transactions: OnyxTypes.Transaction[];
+};
+
+type ResolveTransactionDuplicateTargetParams = {
+    transaction: OnyxTypes.Transaction;
+    fallbackTargetPolicy: OnyxEntry<OnyxTypes.Policy>;
+    fallbackTargetReport: OnyxEntry<OnyxTypes.Report>;
+    sourceTargetContext: BulkDuplicateSourceTargetContext;
+    currentUserAccountID: number;
+    currentUserLogin: string;
+    isASAPSubmitBetaEnabled: boolean;
+    rules: OnyxCollection<OnyxTypes.Rule>;
+};
+
+/**
+ * Resolves the destination policy and report for a single bulk-duplicated transaction.
+ * Mirrors `bulkDuplicateReports` so each eligible source expense stays on its own open report
+ * or workspace chat instead of collapsing the entire batch onto the default workspace.
+ */
+function resolveTransactionDuplicateTarget({
+    transaction,
+    fallbackTargetPolicy,
+    fallbackTargetReport,
+    sourceTargetContext,
+    currentUserAccountID,
+    currentUserLogin,
+    isASAPSubmitBetaEnabled,
+    rules,
+}: ResolveTransactionDuplicateTargetParams): ResolvedDuplicateTarget {
+    const fallbackTarget: ResolvedDuplicateTarget = {
+        targetPolicy: fallbackTargetPolicy,
+        targetReport: fallbackTargetReport,
+    };
+    const reportID = transaction.reportID;
+    if (!reportID || reportID === CONST.REPORT.UNREPORTED_REPORT_ID) {
+        return fallbackTarget;
+    }
+
+    const {allReports, searchData, allPolicies, allReportNameValuePairs} = sourceTargetContext;
+    const sourceReport = searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+    const sourcePolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${sourceReport?.policyID}`];
+    if (!canCreateReportOnPolicy(sourcePolicy, currentUserLogin)) {
+        return fallbackTarget;
+    }
+
+    const chatReportID = sourceReport?.chatReportID ?? sourceReport?.parentReportID;
+    const directChatReport = chatReportID ? (searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`] ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`]) : undefined;
+    const ownPolicyExpenseChat =
+        directChatReport && isPolicyExpenseChat(directChatReport) && directChatReport.ownerAccountID === currentUserAccountID
+            ? directChatReport
+            : getPolicyExpenseChat(currentUserAccountID, sourcePolicy.id, allReports ?? {});
+    const resolvedChatReport = directChatReport ?? ownPolicyExpenseChat;
+
+    const isSourceReportArchived = isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${sourceReport?.reportID}`]);
+    const isResolvedChatArchived = isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${resolvedChatReport?.reportID}`]);
+    if (
+        sourceReport &&
+        canDuplicateExpenseIntoSourceReport({
+            sourceReport,
+            chatReport: resolvedChatReport,
+            policy: sourcePolicy,
+            currentUserLogin,
+            isSourceReportArchived,
+            isChatReportArchived: isResolvedChatArchived,
+            isASAPSubmitBetaEnabled,
+            rules,
+        })
+    ) {
+        return {targetPolicy: sourcePolicy, targetReport: sourceReport};
+    }
+
+    const isOwnPolicyExpenseChatArchived = isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${ownPolicyExpenseChat?.reportID}`]);
+    if (ownPolicyExpenseChat && !isOwnPolicyExpenseChatArchived) {
+        return {targetPolicy: sourcePolicy, targetReport: ownPolicyExpenseChat};
+    }
+
+    return fallbackTarget;
+}
+
+type GroupTransactionsByDuplicateTargetParams = {
+    transactions: OnyxTypes.Transaction[];
+    fallbackTargetPolicy: OnyxEntry<OnyxTypes.Policy>;
+    fallbackTargetReport: OnyxEntry<OnyxTypes.Report>;
+    sourceTargetContext: BulkDuplicateSourceTargetContext | undefined;
+    currentUserAccountID: number;
+    currentUserLogin: string;
+    isASAPSubmitBetaEnabled: boolean;
+    rules: OnyxCollection<OnyxTypes.Rule>;
+};
+
+/**
+ * Partitions transactions by their resolved `(targetPolicy, targetReport)` pair so copies sharing
+ * a destination stay on one optimistic report with accurate auto-submit deferrals and policy data.
+ */
+function groupTransactionsByDuplicateTarget({
+    transactions,
+    fallbackTargetPolicy,
+    fallbackTargetReport,
+    sourceTargetContext,
+    currentUserAccountID,
+    currentUserLogin,
+    isASAPSubmitBetaEnabled,
+    rules,
+}: GroupTransactionsByDuplicateTargetParams): BulkDuplicateTargetGroup[] {
+    if (!sourceTargetContext) {
+        return [{targetPolicy: fallbackTargetPolicy, targetReport: fallbackTargetReport, transactions}];
+    }
+
+    const groupsByKey = new Map<string, BulkDuplicateTargetGroup>();
+    for (const transaction of transactions) {
+        const target = resolveTransactionDuplicateTarget({
+            transaction,
+            fallbackTargetPolicy,
+            fallbackTargetReport,
+            sourceTargetContext,
+            currentUserAccountID,
+            currentUserLogin,
+            isASAPSubmitBetaEnabled,
+            rules,
+        });
+        const policyKey = target.targetPolicy?.id ? `p:${target.targetPolicy.id}` : 'p:none';
+        const reportTargetKey = target.targetReport?.reportID ? `r:${target.targetReport.reportID}` : 'r:none';
+        const key = `${policyKey}|${reportTargetKey}`;
+        const existingGroup = groupsByKey.get(key);
+        if (existingGroup) {
+            existingGroup.transactions.push(transaction);
+        } else {
+            groupsByKey.set(key, {...target, transactions: [transaction]});
+        }
+    }
+
+    return [...groupsByKey.values()];
+}
+
 type BulkDuplicateExpensesParams = {
     transactionIDs: string[];
     allTransactions: NonNullable<OnyxCollection<OnyxTypes.Transaction>>;
@@ -1445,6 +1597,9 @@ type BulkDuplicateExpensesParams = {
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
+
+    /** When supplied (e.g. from Search), resolves each transaction's destination from its own source report/workspace before falling back to targetPolicy/targetReport. */
+    sourceTargetContext?: BulkDuplicateSourceTargetContext;
 };
 
 function bulkDuplicateExpenses({
@@ -1476,6 +1631,7 @@ function bulkDuplicateExpenses({
     rules,
     isVendorMatchingBetaEnabled,
     personalDetailsByLogins,
+    sourceTargetContext,
 }: BulkDuplicateExpensesParams) {
     const transactionsToDuplicate = transactionIDs.map((id) => allTransactions[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`]).filter((t): t is OnyxTypes.Transaction => !!t);
 
@@ -1484,131 +1640,162 @@ function bulkDuplicateExpenses({
     }
 
     const accountIDToName = buildAccountIDToNameMap(personalDetails ?? undefined);
-    const optimisticChatReportID = generateReportID();
-
-    // These are mutable: when the current IOU report can't accept more
-    // transactions (e.g. instant-submit + submit-and-close with non-reimbursable
-    // expenses), we generate fresh IDs so each expense gets its own report.
-    let currentOptimisticIOUReportID = generateReportID();
-    let currentReportPreviewActionID = NumberUtils.rand64();
-
-    // After the first iteration creates a new optimistic IOU report, subsequent
-    // iterations must know its ID so getMoneyRequestInformation can find and
-    // MERGE into it instead of SET-overwriting it.  We carry a local copy of
-    // targetReport whose iouReportID is patched after the first pass.
-    // We also pass the optimistic IOU report object directly via existingIOUReport
-    // to avoid a stale-state race: Onyx subscriber callbacks are deferred, so the
-    // module-level allReports in IOU/index.ts is not yet updated when iteration 2 runs.
-    let currentTargetReport = targetReport;
-    let optimisticIOUReport: OnyxEntry<OnyxTypes.Report>;
-    // The iouReportID patching only applies to a chat target. An expense report target is the report itself.
-    const isTargetExpenseReport = isExpenseReport(targetReport);
-
-    // When instant-submit + submit-and-close is active AND the duplicated
-    // expenses are all non-reimbursable (or the policy disables reimbursement
-    // entirely), canAddTransaction will reject the optimistic report after
-    // the first expense auto-submits and closes it.  In that scenario every
-    // iteration will create a new report, so we must never defer auto-submit
-    // — otherwise the first expense's report stays in Draft because the
-    // server was told to wait for more expenses that will never arrive.
-    // An expense report target isn't split up front: the caller already checked it can
-    // take the copies, so they land on it and auto-submit waits for the last one.
-    const allNonReimbursable = transactionsToDuplicate.every((t) => !getReimbursable(t));
-    const policyWillSplitReport =
-        !isTargetExpenseReport &&
-        isInstantSubmitEnabled(targetPolicy) &&
-        isSubmitAndClose(targetPolicy) &&
-        (allNonReimbursable || getReimbursementChoice(targetPolicy) === CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO);
-
-    // A copy of an unreported expense is tracked, so only an expense that lands on the report can submit it.
-    const lastReportBoundIndex = targetPolicy ? transactionsToDuplicate.findLastIndex((t) => !!t.reportID && t.reportID !== CONST.REPORT.UNREPORTED_REPORT_ID) : -1;
+    const targetGroups = groupTransactionsByDuplicateTarget({
+        transactions: transactionsToDuplicate,
+        fallbackTargetPolicy: targetPolicy,
+        fallbackTargetReport: targetReport,
+        sourceTargetContext,
+        currentUserAccountID: currentUser.accountID,
+        currentUserLogin: currentUser.email ?? '',
+        isASAPSubmitBetaEnabled,
+        rules,
+    });
     let lastDuplicateTransactionID: string | undefined;
 
-    for (let i = 0; i < transactionsToDuplicate.length; i++) {
-        const item = transactionsToDuplicate.at(i);
-        if (!item) {
-            continue;
+    for (const group of targetGroups) {
+        const {targetPolicy: groupTargetPolicy, targetReport: groupTargetReport, transactions: groupTransactions} = group;
+        const usesFallbackTarget = groupTargetPolicy?.id === targetPolicy?.id && groupTargetReport?.reportID === targetReport?.reportID;
+        const groupPolicyID = groupTargetPolicy?.id;
+        let groupPolicyCategories: OnyxTypes.PolicyCategories = {};
+        let groupPolicyTags: OnyxTypes.PolicyTagLists = {};
+        if (usesFallbackTarget || !sourceTargetContext) {
+            groupPolicyCategories = targetPolicyCategories ?? {};
+            groupPolicyTags = targetPolicyTags ?? {};
+        } else if (groupPolicyID) {
+            groupPolicyCategories = sourceTargetContext.allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${groupPolicyID}`] ?? {};
+            groupPolicyTags = sourceTargetContext.allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${groupPolicyID}`] ?? {};
         }
-        const existingTransactionID = getExistingTransactionID(item.linkedTrackedExpenseReportAction);
-        const existingTransactionDraft = existingTransactionID ? transactionDrafts?.[existingTransactionID] : undefined;
+        const groupPolicyTagList = usesFallbackTarget || !sourceTargetContext ? policyTagList : groupPolicyTags;
+        const groupParticipantsPolicyTags =
+            usesFallbackTarget || !sourceTargetContext
+                ? participantsPolicyTags
+                : getPolicyTagsSelector(getMoneyRequestParticipantsFromReport(groupTargetReport, currentUser.accountID))(sourceTargetContext.allPolicyTags);
 
-        // If the policy pre-check determined every expense must live on its
-        // own report, or the previous iteration's report can't accept more
-        // transactions, reset so this iteration creates its own independent
-        // report.  policyWillSplitReport is needed because canAddTransaction
-        // reads transactions from Onyx, which hasn't been updated yet for
-        // optimistic reports (callbacks are deferred).
-        let reportWasSplit = false;
-        if (optimisticIOUReport && (policyWillSplitReport || !canAddTransaction(optimisticIOUReport, rules))) {
-            // An expense report target can stop accepting copies partway through, for example when a copy raises its
-            // total past an approval rule's limit. Keeping its latest optimistic state lets the builder open a new report
-            // in the same workspace chat. Without it, the builder rereads the report from Onyx, which doesn't count the
-            // earlier copies yet, and adds this copy to it with a stale total.
-            if (!isTargetExpenseReport) {
-                optimisticIOUReport = undefined;
+        const optimisticChatReportID = generateReportID();
+
+        // These are mutable: when the current IOU report can't accept more
+        // transactions (e.g. instant-submit + submit-and-close with non-reimbursable
+        // expenses), we generate fresh IDs so each expense gets its own report.
+        let currentOptimisticIOUReportID = generateReportID();
+        let currentReportPreviewActionID = NumberUtils.rand64();
+
+        // After the first iteration creates a new optimistic IOU report, subsequent
+        // iterations must know its ID so getMoneyRequestInformation can find and
+        // MERGE into it instead of SET-overwriting it.  We carry a local copy of
+        // targetReport whose iouReportID is patched after the first pass.
+        // We also pass the optimistic IOU report object directly via existingIOUReport
+        // to avoid a stale-state race: Onyx subscriber callbacks are deferred, so the
+        // module-level allReports in IOU/index.ts is not yet updated when iteration 2 runs.
+        let currentTargetReport = groupTargetReport;
+        let optimisticIOUReport: OnyxEntry<OnyxTypes.Report>;
+        // The iouReportID patching only applies to a chat target. An expense report target is the report itself.
+        const isTargetExpenseReport = isExpenseReport(groupTargetReport);
+
+        // When instant-submit + submit-and-close is active AND the duplicated
+        // expenses are all non-reimbursable (or the policy disables reimbursement
+        // entirely), canAddTransaction will reject the optimistic report after
+        // the first expense auto-submits and closes it.  In that scenario every
+        // iteration will create a new report, so we must never defer auto-submit
+        // — otherwise the first expense's report stays in Draft because the
+        // server was told to wait for more expenses that will never arrive.
+        // An expense report target isn't split up front: the caller already checked it can
+        // take the copies, so they land on it and auto-submit waits for the last one.
+        const allNonReimbursable = groupTransactions.every((t) => !getReimbursable(t));
+        const policyWillSplitReport =
+            !isTargetExpenseReport &&
+            isInstantSubmitEnabled(groupTargetPolicy) &&
+            isSubmitAndClose(groupTargetPolicy) &&
+            (allNonReimbursable || getReimbursementChoice(groupTargetPolicy) === CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO);
+
+        // A copy of an unreported expense is tracked, so only an expense that lands on the report can submit it.
+        const lastReportBoundIndex = groupTargetPolicy ? groupTransactions.findLastIndex((t) => !!t.reportID && t.reportID !== CONST.REPORT.UNREPORTED_REPORT_ID) : -1;
+
+        for (let i = 0; i < groupTransactions.length; i++) {
+            const item = groupTransactions.at(i);
+            if (!item) {
+                continue;
             }
-            currentOptimisticIOUReportID = generateReportID();
-            currentReportPreviewActionID = NumberUtils.rand64();
-            reportWasSplit = true;
-            if (currentTargetReport && !isTargetExpenseReport) {
+            const existingTransactionID = getExistingTransactionID(item.linkedTrackedExpenseReportAction);
+            const existingTransactionDraft = existingTransactionID ? transactionDrafts?.[existingTransactionID] : undefined;
+
+            // If the policy pre-check determined every expense must live on its
+            // own report, or the previous iteration's report can't accept more
+            // transactions, reset so this iteration creates its own independent
+            // report.  policyWillSplitReport is needed because canAddTransaction
+            // reads transactions from Onyx, which hasn't been updated yet for
+            // optimistic reports (callbacks are deferred).
+            let reportWasSplit = false;
+            if (optimisticIOUReport && (policyWillSplitReport || !canAddTransaction(optimisticIOUReport, rules))) {
+                // An expense report target can stop accepting copies partway through, for example when a copy raises its
+                // total past an approval rule's limit. Keeping its latest optimistic state lets the builder open a new report
+                // in the same workspace chat. Without it, the builder rereads the report from Onyx, which doesn't count the
+                // earlier copies yet, and adds this copy to it with a stale total.
+                if (!isTargetExpenseReport) {
+                    optimisticIOUReport = undefined;
+                }
+                currentOptimisticIOUReportID = generateReportID();
+                currentReportPreviewActionID = NumberUtils.rand64();
+                reportWasSplit = true;
+                if (currentTargetReport && !isTargetExpenseReport) {
+                    currentTargetReport = {...currentTargetReport, iouReportID: currentOptimisticIOUReportID};
+                }
+            }
+
+            // Defer auto-submit only when a later expense still lands on the report AND the
+            // report wasn't just split AND the policy won't force each expense
+            // onto its own report.  Once a split happens every subsequent expense
+            // will also split (the policy closes reports immediately), so none of
+            // them should defer.
+            const shouldDeferAutoSubmit = i < lastReportBoundIndex && !reportWasSplit && !policyWillSplitReport;
+
+            const result = duplicateExpenseTransaction({
+                isVendorMatchingBetaEnabled,
+                personalDetailsByLogins,
+                transaction: item,
+                optimisticChatReportID,
+                optimisticIOUReportID: currentOptimisticIOUReportID,
+                isASAPSubmitBetaEnabled,
+                introSelected,
+                quickAction,
+                policyRecentlyUsedCurrencies,
+                isSelfTourViewed,
+                customUnitPolicyID: (isDistanceRequest(item) ? sourcePolicyIDMap[item.transactionID] : undefined) ?? groupTargetPolicy?.id,
+                targetPolicy: groupTargetPolicy ?? undefined,
+                targetPolicyCategories: groupPolicyCategories,
+                targetReport: currentTargetReport,
+                existingTransactionDraft,
+                optimisticTransactionDraft: transactionDrafts?.[CONST.IOU.OPTIMISTIC_TRANSACTION_ID],
+                personalDetails,
+                recentWaypoints,
+                targetPolicyTags: groupPolicyTags,
+                shouldPlaySound: false,
+                shouldDeferAutoSubmit,
+                existingIOUReport: optimisticIOUReport,
+                optimisticReportPreviewActionID: currentReportPreviewActionID,
+                currentUser,
+                currentUserPersonalDetails,
+                currentUserLocalCurrency,
+                isTrackIntentUser,
+                delegateAccountID,
+                policyTagList: groupPolicyTagList,
+                formatPhoneNumber,
+                getCurrencyDecimals,
+                participantsPolicyTags: groupParticipantsPolicyTags,
+                conciergeChat,
+                rules,
+                accountIDToName,
+            });
+
+            if (result?.iouReport) {
+                optimisticIOUReport = result.iouReport;
+            }
+            if (result?.transactionID) {
+                lastDuplicateTransactionID = result.transactionID;
+            }
+
+            if (currentTargetReport && !isTargetExpenseReport && !currentTargetReport.iouReportID) {
                 currentTargetReport = {...currentTargetReport, iouReportID: currentOptimisticIOUReportID};
             }
-        }
-
-        // Defer auto-submit only when a later expense still lands on the report AND the
-        // report wasn't just split AND the policy won't force each expense
-        // onto its own report.  Once a split happens every subsequent expense
-        // will also split (the policy closes reports immediately), so none of
-        // them should defer.
-        const shouldDeferAutoSubmit = i < lastReportBoundIndex && !reportWasSplit && !policyWillSplitReport;
-
-        const result = duplicateExpenseTransaction({
-            isVendorMatchingBetaEnabled,
-            personalDetailsByLogins,
-            transaction: item,
-            optimisticChatReportID,
-            optimisticIOUReportID: currentOptimisticIOUReportID,
-            isASAPSubmitBetaEnabled,
-            introSelected,
-            quickAction,
-            policyRecentlyUsedCurrencies,
-            isSelfTourViewed,
-            customUnitPolicyID: (isDistanceRequest(item) ? sourcePolicyIDMap[item.transactionID] : undefined) ?? targetPolicy?.id,
-            targetPolicy: targetPolicy ?? undefined,
-            targetPolicyCategories: targetPolicyCategories ?? {},
-            targetReport: currentTargetReport,
-            existingTransactionDraft,
-            optimisticTransactionDraft: transactionDrafts?.[CONST.IOU.OPTIMISTIC_TRANSACTION_ID],
-            personalDetails,
-            recentWaypoints,
-            targetPolicyTags,
-            shouldPlaySound: false,
-            shouldDeferAutoSubmit,
-            existingIOUReport: optimisticIOUReport,
-            optimisticReportPreviewActionID: currentReportPreviewActionID,
-            currentUser,
-            currentUserPersonalDetails,
-            currentUserLocalCurrency,
-            isTrackIntentUser,
-            delegateAccountID,
-            policyTagList,
-            formatPhoneNumber,
-            getCurrencyDecimals,
-            participantsPolicyTags,
-            conciergeChat,
-            rules,
-            accountIDToName,
-        });
-
-        if (result?.iouReport) {
-            optimisticIOUReport = result.iouReport;
-        }
-        if (result?.transactionID) {
-            lastDuplicateTransactionID = result.transactionID;
-        }
-
-        if (currentTargetReport && !isTargetExpenseReport && !currentTargetReport.iouReportID) {
-            currentTargetReport = {...currentTargetReport, iouReportID: currentOptimisticIOUReportID};
         }
     }
 
@@ -1797,5 +1984,15 @@ async function bulkDuplicateReports({
     playSound(SOUNDS.DONE);
 }
 
-export {getIOUActionForTransactions, mergeDuplicates, resolveDuplicates, duplicateExpenseTransaction, bulkDuplicateExpenses, duplicateReport, bulkDuplicateReports, createExpenseByType};
-export type {DuplicateReportParams, BulkDuplicateReportsParams};
+export {
+    getIOUActionForTransactions,
+    mergeDuplicates,
+    resolveDuplicates,
+    duplicateExpenseTransaction,
+    groupTransactionsByDuplicateTarget,
+    bulkDuplicateExpenses,
+    duplicateReport,
+    bulkDuplicateReports,
+    createExpenseByType,
+};
+export type {BulkDuplicateSourceTargetContext, DuplicateReportParams, BulkDuplicateReportsParams};

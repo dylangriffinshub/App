@@ -27,6 +27,7 @@ import createMock from '../../utils/createMock';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/actions/IOU/Duplicate', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/IOU/Duplicate'),
     bulkDuplicateExpenses: jest.fn(),
     bulkDuplicateReports: jest.fn(() => Promise.resolve()),
 }));
@@ -1481,6 +1482,78 @@ describe('useBulkDuplicateAction - source report target', () => {
         // Then the user is sent to the restricted action page for the default workspace the copies would go to, and no copy is written
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.RESTRICTED_ACTION.getRoute(defaultPolicy.id));
         expect(bulkDuplicateExpenses).not.toHaveBeenCalled();
+    });
+
+    it('should pass sourceTargetContext and check billing on the resolved source policy from Search (no sourceReport prop)', async () => {
+        // Given a Search selection (no sourceReport prop) on unarchived workspace C where C is billing-restricted while default B is unrestricted
+        const restrictedOwnerAccountID = 5454;
+        const restrictedSourcePolicy = {...sourcePolicy, ownerAccountID: restrictedOwnerAccountID};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${sourcePolicy.id}`, restrictedSourcePolicy);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}${restrictedOwnerAccountID}`, {value: Math.floor(Date.now() / 1000) - 3 * 24 * 60 * 60});
+        const allTransactions = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}3400`]: {...createRandomTransaction(1), transactionID: '3400', reportID: sourceReport.reportID},
+        };
+        const allReports = {
+            [`${ONYXKEYS.COLLECTION.REPORT}${defaultPolicyExpenseChat.reportID}`]: defaultPolicyExpenseChat,
+            [`${ONYXKEYS.COLLECTION.REPORT}${sourceChatReport.reportID}`]: sourceChatReport,
+            [`${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`]: sourceReport,
+        };
+
+        const {result} = renderHookWithProvider(() =>
+            useBulkDuplicateAction({
+                selectedTransactionsKeys: ['3400'],
+                allTransactions,
+                allReports,
+                searchData: undefined,
+            }),
+        );
+        await waitFor(() => expect(result.current).toBeDefined());
+        await act(async () => {
+            await result.current();
+        });
+
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.RESTRICTED_ACTION.getRoute(sourcePolicy.id));
+        expect(bulkDuplicateExpenses).not.toHaveBeenCalled();
+    });
+
+    it('should forward sourceTargetContext and avoid blocking on restricted default B when Search selection stays on unrestricted workspace C', async () => {
+        // Given default workspace B is billing-restricted, while unarchived source workspace C is unrestricted
+        const restrictedDefaultOwnerID = 6565;
+        mockDefaultExpensePolicy = {...defaultPolicy, ownerAccountID: restrictedDefaultOwnerID};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}${restrictedDefaultOwnerID}`, {value: Math.floor(Date.now() / 1000) - 3 * 24 * 60 * 60});
+        const allTransactions = {
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}3500`]: {...createRandomTransaction(1), transactionID: '3500', reportID: sourceReport.reportID},
+        };
+        const allReports = {
+            [`${ONYXKEYS.COLLECTION.REPORT}${defaultPolicyExpenseChat.reportID}`]: defaultPolicyExpenseChat,
+            [`${ONYXKEYS.COLLECTION.REPORT}${sourceChatReport.reportID}`]: sourceChatReport,
+            [`${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`]: sourceReport,
+        };
+
+        const {result} = renderHookWithProvider(() =>
+            useBulkDuplicateAction({
+                selectedTransactionsKeys: ['3500'],
+                allTransactions,
+                allReports,
+                searchData: undefined,
+            }),
+        );
+        await waitFor(() => expect(result.current).toBeDefined());
+        await act(async () => {
+            await result.current();
+        });
+
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+        expect(bulkDuplicateExpenses).toHaveBeenCalledWith(
+            expect.objectContaining({
+                sourceTargetContext: expect.objectContaining({
+                    allReports,
+                    allPolicies: expect.objectContaining({
+                        [`${ONYXKEYS.COLLECTION.POLICY}${sourcePolicy.id}`]: sourcePolicy,
+                    }),
+                }),
+            }),
+        );
     });
 });
 

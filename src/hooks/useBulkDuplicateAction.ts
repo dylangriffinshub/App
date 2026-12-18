@@ -1,6 +1,7 @@
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
-import {bulkDuplicateExpenses} from '@libs/actions/IOU/Duplicate';
+import {bulkDuplicateExpenses, groupTransactionsByDuplicateTarget} from '@libs/actions/IOU/Duplicate';
+import type {BulkDuplicateSourceTargetContext} from '@libs/actions/IOU/Duplicate';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
@@ -13,6 +14,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Policy, Report, Transaction} from '@src/types/onyx';
+import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -38,7 +40,7 @@ type UseBulkDuplicateActionParams = {
     selectedTransactionsKeys: string[];
     allTransactions: OnyxCollection<Transaction>;
     allReports: OnyxCollection<Report> | undefined;
-    searchData: Record<string, unknown> | undefined;
+    searchData: SearchResultDataType | undefined;
     onAfterDuplicate?: () => void;
 
     /** The expense report the selection was made on, so the copies can stay on it when it can accept them */
@@ -76,6 +78,8 @@ function useBulkDuplicateAction({
 
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [allReportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const isSourceReportArchived = useReportIsArchived(sourceReport?.reportID);
     const isSourceChatReportArchived = useReportIsArchived(sourceChatReport?.reportID);
 
@@ -106,7 +110,7 @@ function useBulkDuplicateAction({
         if (!reportID) {
             continue;
         }
-        const report = (searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] as Report | undefined) ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+        const report = searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
         sourcePolicyIDMap[transactionID] = report?.policyID;
     }
 
@@ -128,6 +132,7 @@ function useBulkDuplicateAction({
             recentWaypoints,
             targetPolicyCategories,
             allPolicyTags,
+            allPolicyCategories,
         ] = await Onyx.multiGet([
             ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
             ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
@@ -141,9 +146,48 @@ function useBulkDuplicateAction({
             ONYXKEYS.NVP_RECENT_WAYPOINTS,
             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`,
             ONYXKEYS.COLLECTION.POLICY_TAGS,
+            ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
         ]);
-        if (duplicateTargetPolicy && shouldRestrictUserBillableActions(duplicateTargetPolicy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
-            Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(duplicateTargetPolicy.id));
+        const sourceTargetContext: BulkDuplicateSourceTargetContext | undefined = sourceReport
+            ? undefined
+            : {
+                  allReports,
+                  searchData,
+                  allPolicies,
+                  allReportNameValuePairs,
+                  allPolicyCategories,
+                  allPolicyTags,
+              };
+        const targetPoliciesToCheck: Policy[] = [];
+        if (sourceTargetContext) {
+            const selectedTransactionsList = selectedTransactionsKeys
+                .map((transactionID) => allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`])
+                .filter((transaction): transaction is Transaction => !!transaction);
+            const targetGroups = groupTransactionsByDuplicateTarget({
+                transactions: selectedTransactionsList,
+                fallbackTargetPolicy: duplicateTargetPolicy,
+                fallbackTargetReport: duplicateTargetReport,
+                sourceTargetContext,
+                currentUserAccountID: accountID,
+                currentUserLogin: currentUserLogin ?? '',
+                isASAPSubmitBetaEnabled,
+                rules,
+            });
+            const seenPolicyIDs = new Set<string>();
+            for (const group of targetGroups) {
+                if (group.targetPolicy && !seenPolicyIDs.has(group.targetPolicy.id)) {
+                    seenPolicyIDs.add(group.targetPolicy.id);
+                    targetPoliciesToCheck.push(group.targetPolicy);
+                }
+            }
+        } else if (duplicateTargetPolicy) {
+            targetPoliciesToCheck.push(duplicateTargetPolicy);
+        }
+        const restrictedPolicy = targetPoliciesToCheck.find((policy) =>
+            shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID),
+        );
+        if (restrictedPolicy) {
+            Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(restrictedPolicy.id));
             return;
         }
 
@@ -180,6 +224,7 @@ function useBulkDuplicateAction({
             participantsPolicyTags,
             conciergeChat,
             rules,
+            sourceTargetContext,
         });
 
         if (onAfterDuplicate) {
