@@ -222,6 +222,8 @@ import {
     canUserPerformWriteAction,
     excludeParticipantsForDisplay,
     formatReportLastMessageText,
+    getArchiveReasonMessage,
+    getArchiveReasonPolicyName,
     getDeletedParentActionMessageForChatReport,
     getDeletedTransactionMessage,
     getDisplayNameForParticipant,
@@ -676,20 +678,33 @@ function getLastMessageTextForReport({
     let lastMessageTextFromReport = '';
 
     if (isArchivedNonExpenseReport(report, isReportArchived)) {
-        const archiveReason = (isClosedAction(lastOriginalAction) && getOriginalMessage(lastOriginalAction)?.reason) || CONST.REPORT.ARCHIVE_REASON.DEFAULT;
+        const closedOriginalMessage = isClosedAction(lastOriginalAction) ? getOriginalMessage(lastOriginalAction) : undefined;
+        const archiveReason = closedOriginalMessage?.reason || CONST.REPORT.ARCHIVE_REASON.DEFAULT;
         switch (archiveReason) {
             case CONST.REPORT.ARCHIVE_REASON.ACCOUNT_CLOSED:
             case CONST.REPORT.ARCHIVE_REASON.REMOVED_FROM_POLICY:
             case CONST.REPORT.ARCHIVE_REASON.POLICY_DELETED:
-            case CONST.REPORT.ARCHIVE_REASON.POLICY_ARCHIVED: {
-                lastMessageTextFromReport = translate(`reportArchiveReasons.${archiveReason}`, {
+            case CONST.REPORT.ARCHIVE_REASON.POLICY_ARCHIVED:
+            case CONST.REPORT.ARCHIVE_REASON.INVOICE_RECEIVER_POLICY_ARCHIVED: {
+                lastMessageTextFromReport = getArchiveReasonMessage({
+                    archiveReason,
+                    translate,
                     displayName: temporaryGetDisplayNameOrDefault({passedPersonalDetails: lastActorDetails, translate, formatPhoneNumber}),
-                    policyName: getPolicyName({report, policy, unavailableTranslation: translate('workspace.common.unavailable')}),
+                    policyName: getArchiveReasonPolicyName({
+                        archiveReason,
+                        originalMessage: closedOriginalMessage,
+                        report,
+                        policy,
+                        unavailableTranslation: translate('workspace.common.unavailable'),
+                    }),
                 });
                 break;
             }
             case CONST.REPORT.ARCHIVE_REASON.BOOKING_END_DATE_HAS_PASSED: {
-                lastMessageTextFromReport = translate(`reportArchiveReasons.${archiveReason}`);
+                lastMessageTextFromReport = getArchiveReasonMessage({
+                    archiveReason,
+                    translate,
+                });
                 break;
             }
             default: {

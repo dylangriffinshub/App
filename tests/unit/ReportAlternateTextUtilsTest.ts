@@ -3805,6 +3805,99 @@ describe('ReportAlternateTextUtils', () => {
 
                 expect(lastMessage).toContain('UnavailableMarker');
             });
+
+            it('should use receiverPolicyName for invoiceReceiverPolicyArchived archive reason', async () => {
+                const senderPolicy: Policy = {
+                    ...POLICY,
+                    id: 'senderInvoicePolicyID',
+                    name: 'Sender Workspace',
+                    type: CONST.POLICY.TYPE.TEAM,
+                };
+                const report: Report = {
+                    ...createRandomReport(0, CONST.REPORT.CHAT_TYPE.INVOICE),
+                    policyID: senderPolicy.id,
+                    policyName: senderPolicy.name,
+                };
+                const closedAction = {
+                    ...createRandomReportAction(1),
+                    actionName: CONST.REPORT.ACTIONS.TYPE.CLOSED,
+                    originalMessage: {
+                        policyName: senderPolicy.name,
+                        receiverPolicyName: 'Receiver Workspace',
+                        reason: 'invoiceReceiverPolicyArchived',
+                    },
+                } as ReportAction;
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, {
+                    [closedAction.reportActionID]: closedAction,
+                });
+
+                const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: closedAction,
+                    rules: undefined,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                    conciergeReportID: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    personalDetails: undefined,
+                    translate: translateLocal,
+                    report,
+                    lastActorDetails: null,
+                    policy: senderPolicy,
+                    isReportArchived: true,
+                    lastAction: closedAction,
+                    currentUserLogin: '',
+                    formatPhoneNumber,
+                });
+
+                expect(lastMessage).toBe('This chat is no longer active because Receiver Workspace is an archived workspace.');
+                expect(lastMessage).not.toContain('Sender Workspace');
+            });
+
+            it('should fall back to Unavailable workspace without leaking sender name when invoiceReceiverPolicyArchived lacks receiverPolicyName', async () => {
+                const senderPolicy: Policy = {
+                    ...POLICY,
+                    id: 'senderInvoicePolicyID2',
+                    name: 'Sender Workspace',
+                    type: CONST.POLICY.TYPE.TEAM,
+                };
+                const report: Report = {
+                    ...createRandomReport(0, CONST.REPORT.CHAT_TYPE.INVOICE),
+                    policyID: senderPolicy.id,
+                    policyName: senderPolicy.name,
+                };
+                const closedAction = {
+                    ...createRandomReportAction(1),
+                    actionName: CONST.REPORT.ACTIONS.TYPE.CLOSED,
+                    originalMessage: {
+                        policyName: senderPolicy.name,
+                        reason: 'invoiceReceiverPolicyArchived',
+                    },
+                } as ReportAction;
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, {
+                    [closedAction.reportActionID]: closedAction,
+                });
+
+                const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: closedAction,
+                    rules: undefined,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                    conciergeReportID: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    personalDetails: undefined,
+                    translate: translateLocal,
+                    report,
+                    lastActorDetails: null,
+                    policy: senderPolicy,
+                    isReportArchived: true,
+                    lastAction: closedAction,
+                    currentUserLogin: '',
+                    formatPhoneNumber,
+                });
+
+                expect(lastMessage).toBe('This chat is no longer active because Unavailable workspace is an archived workspace.');
+                expect(lastMessage).not.toContain('Sender Workspace');
+            });
         });
         describe('UPDATE_CATEGORY_TAX_RATE action', () => {
             it('should surface the rendered category default tax rate change in the last-message preview', async () => {

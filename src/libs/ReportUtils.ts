@@ -61,7 +61,7 @@ import type {Attendee, Participant} from '@src/types/onyx/IOU';
 import type {OriginalMessageExportedToIntegration} from '@src/types/onyx/OldDotAction';
 import type Onboarding from '@src/types/onyx/Onboarding';
 import type {ErrorFields, Errors, Icon, PendingAction} from '@src/types/onyx/OnyxCommon';
-import type {OriginalMessageMergedReports, OriginalMessageModifiedExpense, PaymentMethodType} from '@src/types/onyx/OriginalMessage';
+import type {OriginalMessageClosed, OriginalMessageMergedReports, OriginalMessageModifiedExpense, PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type {CurrentUserPersonalDetails, Status, Timezone} from '@src/types/onyx/PersonalDetails';
 import type {AllConnectionName, ConnectionName} from '@src/types/onyx/Policy';
 import type {NotificationPreference, Participants, Participant as ReportParticipant} from '@src/types/onyx/Report';
@@ -12071,6 +12071,67 @@ function shouldBlockSubmitDueToDeletedWorkspace(isChatReportArchived: boolean, c
     return isChatReportArchived && chatArchiveReason === CONST.REPORT.ARCHIVE_REASON.POLICY_DELETED;
 }
 
+type ArchiveReason = ValueOf<typeof CONST.REPORT.ARCHIVE_REASON>;
+
+/**
+ * Resolves the workspace name referenced by an archived report reason.
+ * Invoice-receiver archive reasons describe the receiver's workspace, so we read `originalMessage.receiverPolicyName`
+ * rather than falling back to `getPolicyName` (which resolves the sender's workspace on invoice rooms).
+ */
+function getArchiveReasonPolicyName(params: {
+    archiveReason: ArchiveReason;
+    originalMessage: OriginalMessageClosed | null | undefined;
+    report: OnyxEntry<Report>;
+    policy?: OnyxEntry<Policy>;
+    unavailableTranslation: string;
+}): string {
+    const {archiveReason, originalMessage, report, policy, unavailableTranslation} = params;
+    if (archiveReason === CONST.REPORT.ARCHIVE_REASON.INVOICE_RECEIVER_POLICY_DELETED) {
+        return originalMessage?.receiverPolicyName ?? '';
+    }
+    if (archiveReason === CONST.REPORT.ARCHIVE_REASON.INVOICE_RECEIVER_POLICY_ARCHIVED) {
+        return originalMessage?.receiverPolicyName || unavailableTranslation;
+    }
+    return getPolicyName({report, policy, unavailableTranslation});
+}
+
+/**
+ * Formats the localized archive reason copy for a closed report.
+ * Reuses `reportArchiveReasons.policyArchived` for `invoiceReceiverPolicyArchived` so every locale
+ * renders the archived-workspace copy without duplicating entries across all translation files.
+ */
+function getArchiveReasonMessage(params: {
+    archiveReason: ArchiveReason;
+    translate: LocalizedTranslate;
+    displayName?: string;
+    oldDisplayName?: string;
+    policyName?: string;
+    shouldUseYou?: boolean;
+}): string {
+    const {archiveReason, translate, displayName = '', oldDisplayName = '', policyName = '', shouldUseYou = false} = params;
+    switch (archiveReason) {
+        case CONST.REPORT.ARCHIVE_REASON.DEFAULT:
+            return translate('reportArchiveReasons.default');
+        case CONST.REPORT.ARCHIVE_REASON.ACCOUNT_CLOSED:
+            return translate('reportArchiveReasons.accountClosed', {displayName});
+        case CONST.REPORT.ARCHIVE_REASON.ACCOUNT_MERGED:
+            return translate('reportArchiveReasons.accountMerged', {displayName, oldDisplayName});
+        case CONST.REPORT.ARCHIVE_REASON.REMOVED_FROM_POLICY:
+            return translate('reportArchiveReasons.removedFromPolicy', {displayName, policyName, shouldUseYou});
+        case CONST.REPORT.ARCHIVE_REASON.POLICY_DELETED:
+            return translate('reportArchiveReasons.policyDeleted', {policyName});
+        case CONST.REPORT.ARCHIVE_REASON.POLICY_ARCHIVED:
+        case CONST.REPORT.ARCHIVE_REASON.INVOICE_RECEIVER_POLICY_ARCHIVED:
+            return translate('reportArchiveReasons.policyArchived', {policyName});
+        case CONST.REPORT.ARCHIVE_REASON.INVOICE_RECEIVER_POLICY_DELETED:
+            return translate('reportArchiveReasons.invoiceReceiverPolicyDeleted', {policyName});
+        case CONST.REPORT.ARCHIVE_REASON.BOOKING_END_DATE_HAS_PASSED:
+            return translate('reportArchiveReasons.bookingEndDateHasPassed');
+        default:
+            return translate('reportArchiveReasons.default');
+    }
+}
+
 type ReportErrorsAndReportActionThatRequiresAttention = {
     errors: ErrorFields;
     reportAction?: OnyxEntry<ReportAction>;
@@ -17421,6 +17482,8 @@ export {
     isReportOpenOrUnsubmitted,
     getIconsForExpenseReport,
     shouldBlockSubmitDueToDeletedWorkspace,
+    getArchiveReasonPolicyName,
+    getArchiveReasonMessage,
     shouldBlockSubmitDueToPreventSelfApproval,
     getReportCustomColumnValue,
     getTransactionSortValue,

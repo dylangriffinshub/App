@@ -2121,6 +2121,7 @@ export type {
     PolicyRulesModifiedFields,
     PersonalRulesModifiedFields,
     JoinWorkspaceResolution,
+    OriginalMessageClosed,
     OriginalMessageModifiedExpense,
     OriginalMessageExportIntegration,
     OriginalMessageMergedReports,

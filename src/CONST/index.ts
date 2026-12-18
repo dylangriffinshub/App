@@ -2712,6 +2712,7 @@ const CONST = {
             POLICY_DELETED: 'policyDeleted',
             POLICY_ARCHIVED: 'policyArchived',
             INVOICE_RECEIVER_POLICY_DELETED: 'invoiceReceiverPolicyDeleted',
+            INVOICE_RECEIVER_POLICY_ARCHIVED: 'invoiceReceiverPolicyArchived',
             BOOKING_END_DATE_HAS_PASSED: 'bookingEndDateHasPassed',
         },
         MESSAGE: {

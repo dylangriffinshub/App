@@ -6,7 +6,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 import {getOriginalMessage, isClosedAction} from '@libs/ReportActionsUtils';
-import {getPolicyName} from '@libs/ReportUtils';
+import {getArchiveReasonMessage, getArchiveReasonPolicyName} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -44,11 +44,12 @@ function ArchivedReportFooter({reportID}: ArchivedReportFooterProps) {
 
     const shouldRenderHTML = archiveReason !== CONST.REPORT.ARCHIVE_REASON.DEFAULT && archiveReason !== CONST.REPORT.ARCHIVE_REASON.BOOKING_END_DATE_HAS_PASSED;
 
-    let policyName = getPolicyName({report, unavailableTranslation: translate('workspace.common.unavailable')});
-
-    if (archiveReason === CONST.REPORT.ARCHIVE_REASON.INVOICE_RECEIVER_POLICY_DELETED) {
-        policyName = originalMessage?.receiverPolicyName ?? '';
-    }
+    let policyName = getArchiveReasonPolicyName({
+        archiveReason,
+        originalMessage,
+        report,
+        unavailableTranslation: translate('workspace.common.unavailable'),
+    });
 
     if (shouldRenderHTML) {
         oldDisplayName = lodashEscape(oldDisplayName);
@@ -56,14 +57,14 @@ function ArchivedReportFooter({reportID}: ArchivedReportFooterProps) {
         policyName = lodashEscape(policyName);
     }
 
-    const text = shouldRenderHTML
-        ? translate(`reportArchiveReasons.${archiveReason}`, {
-              displayName: `<strong>${displayName}</strong>`,
-              oldDisplayName: `<strong>${oldDisplayName}</strong>`,
-              policyName: `<strong>${policyName}</strong>`,
-              shouldUseYou: actorPersonalDetails?.accountID === currentUserAccountID,
-          })
-        : translate(`reportArchiveReasons.${archiveReason}`);
+    const text = getArchiveReasonMessage({
+        archiveReason,
+        translate,
+        displayName: shouldRenderHTML ? `<strong>${displayName}</strong>` : displayName,
+        oldDisplayName: shouldRenderHTML ? `<strong>${oldDisplayName}</strong>` : oldDisplayName,
+        policyName: shouldRenderHTML ? `<strong>${policyName}</strong>` : policyName,
+        shouldUseYou: actorPersonalDetails?.accountID === currentUserAccountID,
+    });
 
     return (
         <Banner
