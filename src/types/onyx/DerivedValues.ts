@@ -249,6 +249,17 @@ type OneOnOneChatReportIDsDerivedValue = {
     accountID?: number;
 };
 
+/**
+ * Tracks the Concierge chat tree (root DM plus chat-thread descendants, excluding non-chat reports
+ * such as onboarding tasks) and the non-Concierge accountIDs with an acknowledged message in it.
+ */
+type ConciergeNotificationEligibilityDerivedValue = {
+    conciergeReportID?: string;
+    chatReportIDs: Record<string, true>;
+    acknowledgedAuthorsByReportID: Record<string, Record<number, true>>;
+    acknowledgedAuthorIDs: Record<number, true>;
+};
+
 export type {
     ReportAttributes,
     ReportAttributesDerivedValue,
@@ -264,6 +275,7 @@ export type {
     LoginToAccountIDMapDerivedValue,
     SpendDataSignatureDerivedValue,
     OneOnOneChatReportIDsDerivedValue,
+    ConciergeNotificationEligibilityDerivedValue,
     CardFeedErrorsObject,
     CardFeedErrorState,
     CardFeedErrors,

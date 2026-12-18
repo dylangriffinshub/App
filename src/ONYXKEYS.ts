@@ -1653,6 +1653,7 @@ const ONYXKEYS = {
         ONE_ON_ONE_CHAT_REPORT_IDS: 'oneOnOneChatReportIDs',
         HAS_SENT_INVOICE_REPORT: 'hasSentInvoiceReport',
         RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID: 'approvalRulesByPolicyID',
+        RAM_ONLY_CONCIERGE_NOTIFICATION_ELIGIBILITY: 'conciergeNotificationEligibility',
     },
 
     /** Stores HybridApp specific state required to interoperate with OldDot */
@@ -2309,6 +2310,7 @@ type OnyxDerivedValuesMapping = {
     [ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE]: OnyxTypes.SpendDataSignatureDerivedValue;
     [ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS]: OnyxTypes.OneOnOneChatReportIDsDerivedValue;
     [ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT]: boolean;
+    [ONYXKEYS.DERIVED.RAM_ONLY_CONCIERGE_NOTIFICATION_ELIGIBILITY]: OnyxTypes.ConciergeNotificationEligibilityDerivedValue;
 };
 
 type OnyxValues = OnyxValuesMapping & OnyxCollectionValuesMapping & OnyxFormValuesMapping & OnyxFormDraftValuesMapping & OnyxDerivedValuesMapping;

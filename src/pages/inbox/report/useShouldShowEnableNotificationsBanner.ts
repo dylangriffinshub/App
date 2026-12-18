@@ -1,11 +1,8 @@
-import useOnyxState from '@hooks/useOnyxState';
+import useOnyx from '@hooks/useOnyx';
 
 import NotificationPermission from '@libs/Notification/notificationPermission';
 import type {NotificationPermissionStatus} from '@libs/Notification/notificationPermission/types';
-import {isAddCommentAction} from '@libs/ReportActionsUtils';
-import {isConciergeChatReport} from '@libs/ReportUtils';
 
-import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 
@@ -14,23 +11,12 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {useEffect, useState} from 'react';
 
 function useShouldShowEnableNotificationsBanner(report: OnyxEntry<Report>, currentUserAccountID: number): boolean {
-    const isEligibleForBanner = useOnyxState((state) => {
-        if (!isConciergeChatReport(report, state[ONYXKEYS.CONCIERGE_REPORT_ID]) || !currentUserAccountID) {
-            return false;
-        }
-        if (state[ONYXKEYS.RAM_ONLY_HAS_DISMISSED_CONCIERGE_NOTIFICATION_BANNER]) {
-            return false;
-        }
-        const actions = state[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.reportID}`];
-        // Only acknowledged adds count; later edits, deletions or their errors must not undo eligibility.
-        return Object.values(actions ?? {}).some(
-            (action) =>
-                isAddCommentAction(action) &&
-                action.actorAccountID === currentUserAccountID &&
-                !action.isOptimisticAction &&
-                action.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-        );
+    const reportID = report?.reportID;
+    const [hasDismissed] = useOnyx(ONYXKEYS.RAM_ONLY_HAS_DISMISSED_CONCIERGE_NOTIFICATION_BANNER);
+    const [isEligibleByHistory = false] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_CONCIERGE_NOTIFICATION_ELIGIBILITY, {
+        selector: (eligibility) => !!currentUserAccountID && !!reportID && !!eligibility?.chatReportIDs[reportID] && !!eligibility?.acknowledgedAuthorIDs[currentUserAccountID],
     });
+    const isEligibleForBanner = !hasDismissed && isEligibleByHistory;
     // Reserve the banner's space before the report list makes its initial scroll-to-end measurement.
     const [permissionStatus, setPermissionStatus] = useState<NotificationPermissionStatus>(() => NotificationPermission.getStatusSync());
 

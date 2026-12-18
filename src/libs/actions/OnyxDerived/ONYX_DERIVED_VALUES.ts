@@ -6,6 +6,7 @@ import type {OnyxDerivedValueConfig} from './types';
 
 import approvalRulesByPolicyIDConfig from './configs/approvalRulesByPolicyID';
 import cardFeedErrorsConfig from './configs/cardFeedErrors';
+import conciergeNotificationEligibilityConfig from './configs/conciergeNotificationEligibility';
 import hasSentInvoiceReportConfig from './configs/hasSentInvoiceReport';
 import loginToAccountIDMapConfig from './configs/loginToAccountIDMap';
 import oneOnOneChatReportIDsConfig from './configs/oneOnOneChatReportIDs';
@@ -32,6 +33,7 @@ const ONYX_DERIVED_VALUES = {
     [ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS]: oneOnOneChatReportIDsConfig,
     [ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT]: hasSentInvoiceReportConfig,
     [ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID]: approvalRulesByPolicyIDConfig,
+    [ONYXKEYS.DERIVED.RAM_ONLY_CONCIERGE_NOTIFICATION_ELIGIBILITY]: conciergeNotificationEligibilityConfig,
 } as const satisfies {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     [Key in ValueOf<typeof ONYXKEYS.DERIVED>]: OnyxDerivedValueConfig<Key, any>;
