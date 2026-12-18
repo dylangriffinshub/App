@@ -333,4 +333,25 @@ describe('useOptimisticSearchTracking', () => {
         expect(isReleased).toBe(!isNavigatingToSearch);
         expect(hasPendingSearchWrite()).toBe(isNavigatingToSearch);
     });
+
+    it('skips flat searchData augmentation for grouped searches and exposes group tracking state', () => {
+        const queryJSON = buildSearchQueryJSON('type:expense group-by:merchant');
+        if (!queryJSON) {
+            throw new Error('Expected a valid grouped query');
+        }
+        markPendingSearchWrite();
+        setSearchWriteWatchKey(TRANSACTION_KEY);
+
+        const snapshot = makeSearchResults(queryJSON.hash);
+        const {result} = renderTracking(queryJSON.hash, {queryJSON, searchResults: snapshot, isOffline: true});
+
+        expect(result.current.searchDataWithOptimisticTransaction).toBe(snapshot.data);
+        expect(result.current.trackingState.groupBy).toBe(CONST.SEARCH.GROUP_BY.MERCHANT);
+        expect(result.current.trackingState.optimisticTransaction).toBe(transactions[TRANSACTION_KEY]);
+        expect(result.current.trackingState.isOffline).toBe(true);
+
+        result.current.trackingState.mutableRef.current.hasSeenGroupedLoading = true;
+        act(() => result.current.rearmTracking());
+        expect(result.current.trackingState.mutableRef.current.hasSeenGroupedLoading).toBe(false);
+    });
 });

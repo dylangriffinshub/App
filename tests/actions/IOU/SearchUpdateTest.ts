@@ -1313,6 +1313,155 @@ describe('actions/IOU', () => {
             expect(optimisticKeys).toContain(`${ONYXKEYS.COLLECTION.SNAPSHOT}${fromMeHash}`);
             expect(optimisticKeys).not.toContain(`${ONYXKEYS.COLLECTION.SNAPSHOT}${unrecordedHash}`);
         });
+
+        it('creates an optimistic merchant group and drill-down sub-snapshot when adding an expense to an empty groupBy:merchant search', () => {
+            jest.mocked(buildCannedSearchQuery).mockReturnValue('');
+            const actualSearchQueryUtils = jest.requireActual<typeof SearchQueryUtils>('@src/libs/SearchQueryUtils');
+            const groupedQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON('type:expense group-by:merchant');
+            const drillDownQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON('type:expense merchant=Starbucks sortBy:date sortOrder:desc');
+            if (!groupedQueryJSON || !drillDownQueryJSON) {
+                throw new Error('Failed to parse merchant grouped or drill-down query');
+            }
+            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}merchant_starbucks` as const;
+
+            jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(groupedQueryJSON);
+            const result = getSearchOnyxUpdate({
+                transaction: {
+                    ...createRandomTransaction(1),
+                    merchant: 'Starbucks',
+                    modifiedMerchant: '',
+                    amount: -550,
+                    currency: CONST.CURRENCY.USD,
+                    reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                },
+                participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                transactionThreadReportID: undefined,
+            });
+
+            const groupedUpdate = result?.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${groupedQueryJSON.hash}`);
+            const drillDownUpdate = result?.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${drillDownQueryJSON.hash}`);
+            expect(groupedUpdate?.value).toHaveProperty(['data', groupKey], {
+                merchant: 'Starbucks',
+                count: 1,
+                total: 550,
+                currency: CONST.CURRENCY.USD,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+            });
+            expect(drillDownUpdate?.value).toHaveProperty(['search', 'hash'], drillDownQueryJSON.hash);
+        });
+
+        it('reuses an existing server-keyed merchant group case-insensitively and preserves currency isolation', async () => {
+            jest.mocked(buildCannedSearchQuery).mockReturnValue('');
+            const actualSearchQueryUtils = jest.requireActual<typeof SearchQueryUtils>('@src/libs/SearchQueryUtils');
+            const groupedQuery = 'type:expense group-by:merchant';
+            const groupedQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON(groupedQuery);
+            if (!groupedQueryJSON) {
+                throw new Error('Failed to parse merchant grouped query');
+            }
+            const serverGroupKey = `${CONST.SEARCH.GROUP_PREFIX}99999` as const;
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${groupedQueryJSON.hash}`, {
+                search: {hash: groupedQueryJSON.hash, type: CONST.SEARCH.DATA_TYPES.EXPENSE, inputQuery: groupedQuery},
+                data: {[serverGroupKey]: {merchant: 'Starbucks', count: 2, total: -1000, currency: CONST.CURRENCY.USD}},
+            });
+            await waitForBatchedUpdates();
+
+            jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(groupedQueryJSON);
+            const result = getSearchOnyxUpdate({
+                transaction: {
+                    ...createRandomTransaction(2),
+                    merchant: 'starbucks',
+                    modifiedMerchant: '',
+                    amount: -400,
+                    currency: CONST.CURRENCY.EUR,
+                    reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                },
+                participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                transactionThreadReportID: undefined,
+            });
+
+            const groupedUpdate = result?.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${groupedQueryJSON.hash}`);
+            expect(groupedUpdate?.value).toHaveProperty(['data', serverGroupKey], {
+                merchant: 'Starbucks',
+                count: 3,
+                total: -1000,
+                currency: CONST.CURRENCY.USD,
+            });
+            expect(groupedUpdate?.value).not.toHaveProperty(['data', `${CONST.SEARCH.GROUP_PREFIX}merchant_starbucks`]);
+        });
+
+        it('normalizes empty merchant values and handles category, tag, and date groupings while skipping dependent tags and server-only groupings', async () => {
+            jest.mocked(buildCannedSearchQuery).mockReturnValue('');
+            const actualSearchQueryUtils = jest.requireActual<typeof SearchQueryUtils>('@src/libs/SearchQueryUtils');
+            const baseTx = {
+                ...createRandomTransaction(3),
+                merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
+                modifiedMerchant: '',
+                category: 'Meals',
+                tag: 'Travel',
+                created: '2026-12-15 10:00:00',
+                modifiedCreated: '',
+                amount: -1200,
+                currency: CONST.CURRENCY.USD,
+                reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+            };
+
+            const merchantQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON('type:expense group-by:merchant');
+            const categoryQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON('type:expense group-by:category');
+            const tagQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON('type:expense group-by:tag');
+            const dayQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON('type:expense group-by:day');
+            const monthQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON('type:expense group-by:month');
+            const quarterQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON('type:expense group-by:quarter');
+            const yearQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON('type:expense group-by:year');
+            const weekQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON('type:expense group-by:week');
+            const violationQueryJSON = actualSearchQueryUtils.buildSearchQueryJSON('type:expense group-by:violation');
+            if (
+                !merchantQueryJSON ||
+                !categoryQueryJSON ||
+                !tagQueryJSON ||
+                !dayQueryJSON ||
+                !monthQueryJSON ||
+                !quarterQueryJSON ||
+                !yearQueryJSON ||
+                !weekQueryJSON ||
+                !violationQueryJSON
+            ) {
+                throw new Error('Failed to parse grouped queries');
+            }
+
+            // Existing dependent tag group blocks synthetic flat tag creation; existing week group matches by date range.
+            const depTagKey = `${CONST.SEARCH.GROUP_PREFIX}dep_tag` as const;
+            const weekGroupKey = `${CONST.SEARCH.GROUP_PREFIX}w1` as const;
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${tagQueryJSON.hash}`, {
+                search: {hash: tagQueryJSON.hash, type: CONST.SEARCH.DATA_TYPES.EXPENSE, inputQuery: 'type:expense group-by:tag'},
+                data: {[depTagKey]: {tag: 'Travel', tagLevel: 1, parentTagPath: 'Dept', count: 1, total: -100, currency: CONST.CURRENCY.USD}},
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${weekQueryJSON.hash}`, {
+                search: {hash: weekQueryJSON.hash, type: CONST.SEARCH.DATA_TYPES.EXPENSE, inputQuery: 'type:expense group-by:week'},
+                data: {[weekGroupKey]: {week: '2026-12-14', count: 1, total: -100, currency: CONST.CURRENCY.USD}},
+            });
+            await waitForBatchedUpdates();
+
+            const checkUpdate = (queryJSON: SearchQueryJSON) => {
+                jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(queryJSON);
+                return getSearchOnyxUpdate({
+                    transaction: baseTx,
+                    participant: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                    transactionThreadReportID: undefined,
+                })?.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}`);
+            };
+
+            expect(checkUpdate(merchantQueryJSON)?.value).toHaveProperty(['data', `${CONST.SEARCH.GROUP_PREFIX}merchant_`, 'merchant'], '');
+            expect(checkUpdate(categoryQueryJSON)?.value).toHaveProperty(['data', `${CONST.SEARCH.GROUP_PREFIX}category_meals`, 'category'], 'Meals');
+            expect(checkUpdate(tagQueryJSON)?.value).not.toHaveProperty(['data', `${CONST.SEARCH.GROUP_PREFIX}tag_travel`]);
+            expect(checkUpdate(dayQueryJSON)?.value).toHaveProperty(['data', `${CONST.SEARCH.GROUP_PREFIX}day_2026-12-15`, 'day'], '2026-12-15');
+            expect(checkUpdate(monthQueryJSON)?.value).toHaveProperty(['data', `${CONST.SEARCH.GROUP_PREFIX}month_2026_12`, 'month'], 12);
+            expect(checkUpdate(quarterQueryJSON)?.value).toHaveProperty(['data', `${CONST.SEARCH.GROUP_PREFIX}quarter_2026_4`, 'quarter'], 4);
+            expect(checkUpdate(yearQueryJSON)?.value).toHaveProperty(['data', `${CONST.SEARCH.GROUP_PREFIX}year_2026`, 'year'], 2026);
+            expect(checkUpdate(weekQueryJSON)?.value).toHaveProperty(['data', `${CONST.SEARCH.GROUP_PREFIX}w1`, 'count'], 2);
+            const violationValue = checkUpdate(violationQueryJSON)?.value;
+            const violationDataKeys = violationValue && 'data' in violationValue && violationValue.data ? Object.keys(violationValue.data) : [];
+            expect(violationDataKeys.some((k) => k.startsWith(CONST.SEARCH.GROUP_PREFIX))).toBe(false);
+        });
     });
 
     describe('getGroupPendingDeleteOnyxUpdate', () => {

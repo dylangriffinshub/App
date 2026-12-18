@@ -1,9 +1,12 @@
 import type {SearchListItem, TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
+import type {SearchGroupBy} from '@components/Search/types';
 
 import {getSearchWriteWatchKey, hasPendingSearchWrite} from '@libs/pendingSearchWrite';
+import {isTransactionEntry, isTransactionGroupListItemType, isTransactionMatchWithGroupItem} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Transaction} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
 
 import type {OnyxKey} from 'react-native-onyx';
@@ -53,6 +56,8 @@ type TrackingMutableState = {
     isCleanedUp: boolean;
     /** Whether we already swapped from a split-parent key to the child key. */
     hasSwappedFromParent: boolean;
+    /** Whether a grouped search has entered loading state since optimistic tracking started/re-armed. */
+    hasSeenGroupedLoading: boolean;
     /** Timeout handle for the rollback grace period before final cleanup. */
     rollbackTimeout: ReturnType<typeof setTimeout> | undefined;
 };
@@ -70,6 +75,12 @@ type OptimisticTrackingState = {
     setShowPendingExpensePlaceholder: React.Dispatch<React.SetStateAction<boolean>>;
     /** Setter for the reactive optimistic watch key state. */
     setOptimisticWatchKey: React.Dispatch<React.SetStateAction<OnyxKey | undefined>>;
+    /** Active grouping dimension, when tracking a grouped search snapshot. */
+    groupBy?: SearchGroupBy;
+    /** Optimistic transaction currently being watched, used to match grouped rows. */
+    optimisticTransaction?: Transaction;
+    /** Whether the client is offline and will not receive a server refetch. */
+    isOffline?: boolean;
 };
 
 /**
@@ -83,7 +94,18 @@ type OptimisticTrackingState = {
  * `mutableRef` to keep the cross-hook contract narrow and ownership explicit.
  */
 function useStableOptimisticSortedData(sortedData: SearchListItem[], searchResults: SearchResults | undefined, state: OptimisticTrackingState) {
-    const {mutableRef, optimisticWatchKey, isOptimisticTrackingCleared, clearOptimisticTracking, setShowPendingExpensePlaceholder, setOptimisticWatchKey} = state;
+    const {
+        mutableRef,
+        optimisticWatchKey,
+        isOptimisticTrackingCleared,
+        clearOptimisticTracking,
+        setShowPendingExpensePlaceholder,
+        setOptimisticWatchKey,
+        groupBy,
+        optimisticTransaction,
+        isOffline = false,
+    } = state;
+    const isSearchLoading = !!searchResults?.search?.isLoading;
 
     const [cachedItem, setCachedItem] = useState<TransactionListItemType | null>(null);
     const [cachedItemIndex, setCachedItemIndex] = useState(0);
@@ -110,8 +132,46 @@ function useStableOptimisticSortedData(sortedData: SearchListItem[], searchResul
         }
 
         const watchKey = tracking.optimisticWatchKey;
-        const optimisticItem = sortedData.find((item): item is TransactionListItemType => 'transactionID' in item && `${ONYXKEYS.COLLECTION.TRANSACTION}${item.transactionID}` === watchKey);
         const isOptimisticItemInSearchSnapshot = !!watchKey && !!searchResults?.data?.[watchKey as `${typeof ONYXKEYS.COLLECTION.TRANSACTION}${string}`];
+
+        if (groupBy) {
+            if (isSearchLoading) {
+                tracking.hasSeenGroupedLoading = true;
+            }
+            const didRefetchComplete = tracking.hasSeenGroupedLoading && !isSearchLoading;
+            const matchesGroupRow = sortedData.some((item) => {
+                if (!isTransactionGroupListItemType(item)) {
+                    return false;
+                }
+                if (item.transactions.some((tx) => `${ONYXKEYS.COLLECTION.TRANSACTION}${tx.transactionID}` === watchKey)) {
+                    return true;
+                }
+                return !!optimisticTransaction && isTransactionMatchWithGroupItem(optimisticTransaction, item, groupBy);
+            });
+            const isConfirmedInSnapshot =
+                isOptimisticItemInSearchSnapshot && isTransactionEntry(watchKey) && optimisticTransaction?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
+
+            if (matchesGroupRow) {
+                if (tracking.rollbackTimeout) {
+                    clearTimeout(tracking.rollbackTimeout);
+                    tracking.rollbackTimeout = undefined;
+                }
+                setShowPendingExpensePlaceholder(false);
+                if (isOffline || didRefetchComplete || isConfirmedInSnapshot) {
+                    clearOptimisticTracking();
+                }
+                return;
+            }
+
+            // Server-only groupings (e.g., violation, withdrawal-id, approver) cannot project an optimistic row locally,
+            // so settle once the post-write refetch finishes (or immediately offline).
+            if (isOffline || didRefetchComplete) {
+                clearOptimisticTracking();
+            }
+            return;
+        }
+
+        const optimisticItem = sortedData.find((item): item is TransactionListItemType => 'transactionID' in item && `${ONYXKEYS.COLLECTION.TRANSACTION}${item.transactionID}` === watchKey);
         if (optimisticItem) {
             if (tracking.rollbackTimeout) {
                 clearTimeout(tracking.rollbackTimeout);
@@ -137,7 +197,19 @@ function useStableOptimisticSortedData(sortedData: SearchListItem[], searchResul
                 setCachedItem(null);
             }, OPTIMISTIC_ROLLBACK_GRACE_MS);
         }
-    }, [sortedData, clearOptimisticTracking, searchResults?.data, mutableRef, setShowPendingExpensePlaceholder, setOptimisticWatchKey, cachedItem]);
+    }, [
+        sortedData,
+        clearOptimisticTracking,
+        searchResults?.data,
+        mutableRef,
+        setShowPendingExpensePlaceholder,
+        setOptimisticWatchKey,
+        cachedItem,
+        groupBy,
+        optimisticTransaction,
+        isOffline,
+        isSearchLoading,
+    ]);
 
     const stableSortedData = (() => {
         if (isOptimisticTrackingCleared || !cachedItem || !optimisticWatchKey) {

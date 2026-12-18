@@ -1,5 +1,7 @@
-import type {SearchFilterKey, SearchQueryJSON} from '@components/Search/types';
+import type {QueryFilterKey, SearchFilterKey, SearchQueryJSON} from '@components/Search/types';
 
+import DateUtils from '@libs/DateUtils';
+import getSearchTimeGroupingDateKey from '@libs/getSearchTimeGroupingDateKey';
 import {getTransactionDisplayAmount, isExpenseReport, isOptimisticPersonalDetail} from '@libs/ReportUtils';
 import {buildCannedSearchQuery, buildSearchQueryJSON, buildSearchQueryString, getCurrentSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches, isEligibleForStatus} from '@libs/SearchSuggestionUtils';
@@ -14,7 +16,7 @@ import type {Participant} from '@src/types/onyx/IOU';
 import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {OnyxData} from '@src/types/onyx/Request';
-import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
+import type {SearchGroup, SearchGroupBase, SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
@@ -180,6 +182,282 @@ function getDefaultSearchQueriesByHash(): Record<string, string> {
     return queriesByHash;
 }
 
+type OptimisticGroupDescriptor = {
+    groupKey: SearchGroupKey;
+    existingGroup: SearchGroup | undefined;
+    buildGroup: (base: SearchGroupBase) => SearchGroup;
+    subSnapshotFilter?: {kind: 'value'; key: QueryFilterKey; value: string | number} | {kind: 'dateRange'; start: string; end: string};
+};
+
+function isSnapshotGroupKey(key: string): key is SearchGroupKey {
+    return key.startsWith(CONST.SEARCH.GROUP_PREFIX);
+}
+
+function normalizeMerchantGroupValue(rawMerchant: string | undefined): string {
+    if (!rawMerchant || rawMerchant === CONST.SEARCH.MERCHANT_EMPTY_VALUE || rawMerchant === CONST.TRANSACTION.UNKNOWN_MERCHANT || isInvalidMerchantValue(rawMerchant)) {
+        return '';
+    }
+    return rawMerchant;
+}
+
+function isEmptyTagValue(tag: string | undefined): boolean {
+    return !tag || tag === CONST.SEARCH.TAG_UNTAGGED_GROUP_VALUE;
+}
+
+function getTransactionDateParts(transaction: OnyxTypes.Transaction): {datePart: string; year: number; month: number; quarter: number} | undefined {
+    const rawDate = transaction.modifiedCreated || transaction.created || '';
+    const datePart = rawDate.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+        return undefined;
+    }
+    const year = parseInt(datePart.slice(0, 4), 10);
+    const month = parseInt(datePart.slice(5, 7), 10);
+    if (Number.isNaN(year) || Number.isNaN(month) || month < 1 || month > 12) {
+        return undefined;
+    }
+    return {datePart, year, month, quarter: Math.floor((month - 1) / 3) + 1};
+}
+
+function findExistingGroupEntry(data: Partial<SearchResultDataType> | undefined, predicate: (group: SearchGroup) => boolean): [SearchGroupKey, SearchGroup] | undefined {
+    if (!data) {
+        return undefined;
+    }
+    for (const key of Object.keys(data)) {
+        if (!isSnapshotGroupKey(key)) {
+            continue;
+        }
+        const entry = data[key];
+        if (entry && predicate(entry)) {
+            return [key, entry];
+        }
+    }
+    return undefined;
+}
+
+/**
+ * Resolves the optimistic group row and optional drill-down sub-snapshot filter for client-derivable groupings.
+ * Reuses an existing snapshot group key when present so optimistic updates never duplicate server-keyed rows.
+ */
+function resolveDateOptimisticGroup(
+    groupBy:
+        | typeof CONST.SEARCH.GROUP_BY.DAY
+        | typeof CONST.SEARCH.GROUP_BY.MONTH
+        | typeof CONST.SEARCH.GROUP_BY.QUARTER
+        | typeof CONST.SEARCH.GROUP_BY.YEAR
+        | typeof CONST.SEARCH.GROUP_BY.WEEK,
+    transaction: OnyxTypes.Transaction,
+    existingData: Partial<SearchResultDataType> | undefined,
+): OptimisticGroupDescriptor | undefined {
+    const dateParts = getTransactionDateParts(transaction);
+    if (!dateParts) {
+        return undefined;
+    }
+    const {datePart, year, month, quarter} = dateParts;
+
+    if (groupBy === CONST.SEARCH.GROUP_BY.DAY) {
+        const existing = findExistingGroupEntry(existingData, (group) => 'day' in group && group.day === datePart);
+        return {
+            groupKey: existing?.[0] ?? `${CONST.SEARCH.GROUP_PREFIX}day_${datePart}`,
+            existingGroup: existing?.[1],
+            buildGroup: (base) => ({...base, day: datePart}),
+            subSnapshotFilter: {kind: 'dateRange', start: datePart, end: datePart},
+        };
+    }
+    if (groupBy === CONST.SEARCH.GROUP_BY.MONTH) {
+        const monthRange = DateUtils.getMonthDateRange(year, month);
+        if (!monthRange) {
+            return undefined;
+        }
+        const existing = findExistingGroupEntry(existingData, (group) => 'month' in group && group.year === year && group.month === month);
+        return {
+            groupKey: existing?.[0] ?? `${CONST.SEARCH.GROUP_PREFIX}month_${year}_${month}`,
+            existingGroup: existing?.[1],
+            buildGroup: (base) => ({...base, year, month}),
+            subSnapshotFilter: {kind: 'dateRange', start: monthRange.start, end: monthRange.end},
+        };
+    }
+    if (groupBy === CONST.SEARCH.GROUP_BY.QUARTER) {
+        const quarterRange = DateUtils.getQuarterDateRange(year, quarter);
+        if (!quarterRange) {
+            return undefined;
+        }
+        const existing = findExistingGroupEntry(existingData, (group) => 'quarter' in group && group.year === year && group.quarter === quarter);
+        return {
+            groupKey: existing?.[0] ?? `${CONST.SEARCH.GROUP_PREFIX}quarter_${year}_${quarter}`,
+            existingGroup: existing?.[1],
+            buildGroup: (base) => ({...base, year, quarter}),
+            subSnapshotFilter: {kind: 'dateRange', start: quarterRange.start, end: quarterRange.end},
+        };
+    }
+    if (groupBy === CONST.SEARCH.GROUP_BY.YEAR) {
+        const yearRange = DateUtils.getYearDateRange(year);
+        if (!yearRange) {
+            return undefined;
+        }
+        const existing = findExistingGroupEntry(existingData, (group) => 'year' in group && !('month' in group) && !('quarter' in group) && group.year === year);
+        return {
+            groupKey: existing?.[0] ?? `${CONST.SEARCH.GROUP_PREFIX}year_${year}`,
+            existingGroup: existing?.[1],
+            buildGroup: (base) => ({...base, year}),
+            subSnapshotFilter: {kind: 'dateRange', start: yearRange.start, end: yearRange.end},
+        };
+    }
+    // Match only an existing server-bucketed week so we never guess a mismatched week start day.
+    const existing = findExistingGroupEntry(existingData, (group) => {
+        if (!('week' in group) || !group.week) {
+            return false;
+        }
+        const range = DateUtils.getWeekDateRange(group.week);
+        return datePart >= range.start && datePart <= range.end;
+    });
+    if (!existing || !('week' in existing[1])) {
+        return undefined;
+    }
+    const existingWeek = existing[1].week;
+    const weekRange = DateUtils.getWeekDateRange(existingWeek);
+    return {
+        groupKey: existing[0],
+        existingGroup: existing[1],
+        buildGroup: (base) => ({...base, week: existingWeek}),
+        subSnapshotFilter: {kind: 'dateRange', start: weekRange.start, end: weekRange.end},
+    };
+}
+
+function resolveOptimisticGroup(
+    queryJSON: Readonly<SearchQueryJSON>,
+    transaction: OnyxTypes.Transaction,
+    fromAccountID: number,
+    existingData: Partial<SearchResultDataType> | undefined,
+): OptimisticGroupDescriptor | undefined {
+    switch (queryJSON.groupBy) {
+        case CONST.SEARCH.GROUP_BY.FROM: {
+            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}${fromAccountID}` as const;
+            const existingGroup = existingData?.[groupKey];
+            return {
+                groupKey,
+                existingGroup,
+                buildGroup: (base) => ({...base, accountID: fromAccountID}),
+                subSnapshotFilter: {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, value: fromAccountID},
+            };
+        }
+        case CONST.SEARCH.GROUP_BY.MERCHANT: {
+            const merchant = normalizeMerchantGroupValue(getMerchant(transaction));
+            const merchantLower = merchant.toLowerCase();
+            const existing = findExistingGroupEntry(existingData, (group) => 'merchant' in group && normalizeMerchantGroupValue(group.merchant).toLowerCase() === merchantLower);
+            const resolvedMerchant = existing && 'merchant' in existing[1] ? existing[1].merchant : merchant;
+            const groupKey: SearchGroupKey = existing?.[0] ?? `${CONST.SEARCH.GROUP_PREFIX}merchant_${encodeURIComponent(merchantLower)}`;
+            return {
+                groupKey,
+                existingGroup: existing?.[1],
+                buildGroup: (base) => ({...base, merchant: resolvedMerchant}),
+                subSnapshotFilter: {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT, value: resolvedMerchant || CONST.SEARCH.MERCHANT_EMPTY_VALUE},
+            };
+        }
+        case CONST.SEARCH.GROUP_BY.CATEGORY: {
+            const category = transaction.category ?? '';
+            const existing = findExistingGroupEntry(existingData, (group) => 'category' in group && group.category === category);
+            const groupKey: SearchGroupKey = existing?.[0] ?? `${CONST.SEARCH.GROUP_PREFIX}category_${encodeURIComponent(category.toLowerCase())}`;
+            return {
+                groupKey,
+                existingGroup: existing?.[1],
+                buildGroup: (base) => ({...base, category}),
+                subSnapshotFilter: {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, value: category || CONST.SEARCH.CATEGORY_EMPTY_VALUE},
+            };
+        }
+        case CONST.SEARCH.GROUP_BY.TAG: {
+            // Dependent tags carry server-assigned level/parent paths that cannot be derived locally.
+            if (findExistingGroupEntry(existingData, (group) => 'tag' in group && group.tagLevel !== undefined)) {
+                return undefined;
+            }
+            const tag = transaction.tag ?? '';
+            const isEmptyTag = isEmptyTagValue(tag);
+            const existing = findExistingGroupEntry(existingData, (group) => 'tag' in group && group.tagLevel === undefined && (isEmptyTag ? isEmptyTagValue(group.tag) : group.tag === tag));
+            const resolvedTag = existing && 'tag' in existing[1] ? existing[1].tag : tag;
+            const groupKey: SearchGroupKey = existing?.[0] ?? `${CONST.SEARCH.GROUP_PREFIX}tag_${encodeURIComponent(isEmptyTag ? '' : tag.toLowerCase())}`;
+            return {
+                groupKey,
+                existingGroup: existing?.[1],
+                buildGroup: (base) => ({...base, tag: resolvedTag}),
+                subSnapshotFilter: {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.TAG, value: isEmptyTagValue(resolvedTag) ? CONST.SEARCH.TAG_EMPTY_VALUE : resolvedTag},
+            };
+        }
+        case CONST.SEARCH.GROUP_BY.DAY:
+        case CONST.SEARCH.GROUP_BY.MONTH:
+        case CONST.SEARCH.GROUP_BY.QUARTER:
+        case CONST.SEARCH.GROUP_BY.YEAR:
+        case CONST.SEARCH.GROUP_BY.WEEK:
+            return resolveDateOptimisticGroup(queryJSON.groupBy, transaction, existingData);
+        case CONST.SEARCH.GROUP_BY.CARD: {
+            if (transaction.cardID === undefined) {
+                return undefined;
+            }
+            const existing = findExistingGroupEntry(existingData, (group) => 'cardID' in group && group.cardID === transaction.cardID);
+            if (!existing || !('cardID' in existing[1])) {
+                return undefined;
+            }
+            const existingCardGroup = existing[1];
+            return {
+                groupKey: existing[0],
+                existingGroup: existingCardGroup,
+                buildGroup: (base) => ({...existingCardGroup, ...base}),
+                subSnapshotFilter: {kind: 'value', key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID, value: existingCardGroup.cardID},
+            };
+        }
+        default:
+            return undefined;
+    }
+}
+
+function buildGroupSubSnapshotQueryJSON(queryJSON: Readonly<SearchQueryJSON>, filter: NonNullable<OptimisticGroupDescriptor['subSnapshotFilter']>): SearchQueryJSON | undefined {
+    const isFromGroup = queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM;
+    if (filter.kind === 'dateRange') {
+        const dateFilterKey = getSearchTimeGroupingDateKey(queryJSON);
+        // Skip synthetic date sub-snapshots when the parent query already has a date filter that would trim the range.
+        if (queryJSON.flatFilters.some((existingFilter) => existingFilter.key === dateFilterKey)) {
+            return undefined;
+        }
+        const newFlatFilters = [
+            ...queryJSON.flatFilters,
+            {
+                key: dateFilterKey,
+                filters: [
+                    {operator: CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN_OR_EQUAL_TO, value: filter.start},
+                    {operator: CONST.SEARCH.SYNTAX_OPERATORS.LOWER_THAN_OR_EQUAL_TO, value: filter.end},
+                ],
+            },
+        ];
+        return buildSearchQueryJSON(
+            buildSearchQueryString({
+                ...queryJSON,
+                groupBy: undefined,
+                limit: undefined,
+                sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
+                sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+                flatFilters: newFlatFilters,
+            }),
+        );
+    }
+
+    const newFlatFilters = queryJSON.flatFilters.filter(
+        (existingFilter) => existingFilter.key !== filter.key || (!isFromGroup && existingFilter.filters.every((item) => item.operator === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO)),
+    );
+    newFlatFilters.push({
+        key: filter.key,
+        filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: filter.value}],
+    });
+    return buildSearchQueryJSON(
+        buildSearchQueryString({
+            ...queryJSON,
+            groupBy: undefined,
+            // Must match buildSpecificGroupQuery, which drops `limit` so it only bounds the group count.
+            // `limit` is part of the query hash, so keeping it here would write the snapshot under a hash the group row never reads.
+            limit: undefined,
+            ...(isFromGroup ? {} : {sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE, sortOrder: CONST.SEARCH.SORT_ORDER.DESC}),
+            flatFilters: newFlatFilters,
+        }),
+    );
+}
+
 function getSearchOnyxUpdate({
     participant,
     transaction,
@@ -272,19 +550,19 @@ function getSearchOnyxUpdate({
 
         const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}` as const;
         const alreadyInSnapshot = !!existingSnapshot?.data?.[transactionKey];
-        if (queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM && !alreadyInSnapshot) {
-            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}${fromAccountID}` as const;
-            const existingGroup = existingSnapshot?.data?.[groupKey];
-
+        const optimisticGroup = queryJSON.groupBy ? resolveOptimisticGroup(queryJSON, transaction, fromAccountID, existingSnapshot?.data) : undefined;
+        if (optimisticGroup && !alreadyInSnapshot) {
+            const {groupKey, existingGroup, buildGroup} = optimisticGroup;
             // The group total is in the group's currency, so we can't add an amount in a different currency to it
             const transactionCurrency = getCurrency(transaction);
             const isSameCurrencyAsGroup = !existingGroup?.currency || transactionCurrency === existingGroup.currency;
-            snapshotData[groupKey] = {
-                accountID: fromAccountID,
+            const isNewNonFromGroup = !existingGroup && queryJSON.groupBy !== CONST.SEARCH.GROUP_BY.FROM;
+            snapshotData[groupKey] = buildGroup({
                 count: (existingGroup?.count ?? 0) + 1,
                 total: (existingGroup?.total ?? 0) + (isSameCurrencyAsGroup ? getTransactionDisplayAmount(transaction, iouReport, policy) : 0),
                 currency: existingGroup?.currency ?? transactionCurrency,
-            };
+                ...(isNewNonFromGroup ? {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD} : {}),
+            });
         }
 
         optimisticData.push({
@@ -329,30 +607,10 @@ function getSearchOnyxUpdate({
             });
         }
 
-        // For a group-by:from view, also pre-populate the per-member transactions snapshot
+        // For client-derivable grouped views, also pre-populate the per-group transactions snapshot
         // so that opening the group row immediately shows the new transaction.
-        if (queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM) {
-            const newFlatFilters = queryJSON.flatFilters.filter((filter) => filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
-            newFlatFilters.push({
-                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM,
-                filters: [
-                    {
-                        operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO,
-                        value: fromAccountID,
-                    },
-                ],
-            });
-
-            const groupTransactionsQueryJSON = buildSearchQueryJSON(
-                buildSearchQueryString({
-                    ...queryJSON,
-                    groupBy: undefined,
-                    // Must match buildSpecificGroupQuery, which drops `limit` so it only bounds the group count.
-                    // `limit` is part of the query hash, so keeping it here would write the snapshot under a hash the group row never reads.
-                    limit: undefined,
-                    flatFilters: newFlatFilters,
-                }),
-            );
+        if (optimisticGroup?.subSnapshotFilter) {
+            const groupTransactionsQueryJSON = buildGroupSubSnapshotQueryJSON(queryJSON, optimisticGroup.subSnapshotFilter);
 
             if (groupTransactionsQueryJSON?.hash && !writtenHashes.has(groupTransactionsQueryJSON.hash)) {
                 optimisticData.push({
@@ -360,7 +618,7 @@ function getSearchOnyxUpdate({
                     key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${groupTransactionsQueryJSON.hash}` as const,
                     value: {
                         search: {
-                            // See the note above: the per-member snapshot must carry its own hash to be renderable when created optimistically.
+                            // See the note above: the per-group snapshot must carry its own hash to be renderable when created optimistically.
                             hash: groupTransactionsQueryJSON.hash,
                             type: groupTransactionsQueryJSON.type,
                             offset: 0,

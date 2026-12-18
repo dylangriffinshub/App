@@ -71,7 +71,8 @@ function useSearchOverlay({
     const isVendorColumnAvailable = useIsVendorColumnAvailable();
     const {policyForMovingExpensesID} = usePolicyForMovingExpenses();
 
-    const [isSearchReady, setIsSearchReady] = useState(() => !hasPendingSearchWrite() && !Navigation.getIsFullscreenPreInsertedUnderRHP());
+    const validGroupBy = queryJSON ? getValidGroupBy(queryJSON.groupBy) : undefined;
+    const [isSearchReady, setIsSearchReady] = useState(() => !!validGroupBy || (!hasPendingSearchWrite() && !Navigation.getIsFullscreenPreInsertedUnderRHP()));
 
     const onSearchContentReady = () => {
         setIsSearchReady(true);
@@ -81,6 +82,9 @@ function useSearchOverlay({
     // (e.g. a subsequent submit flow while Search stays mounted).
     useFocusEffect(
         useCallback(() => {
+            if (validGroupBy) {
+                return;
+            }
             const hasPending = hasPendingSearchWrite();
             const hasPreInserted = Navigation.getIsFullscreenPreInsertedUnderRHP();
             const isRevealingPreMounted = Navigation.getIsRevealingPreMountedFullscreen();
@@ -94,28 +98,26 @@ function useSearchOverlay({
                 return;
             }
             setIsSearchReady(false);
-        }, []),
+        }, [validGroupBy]),
     );
 
     useEffect(() => {
-        if (isSearchReady) {
+        if (isSearchReady || validGroupBy) {
             return;
         }
         const id = setTimeout(() => setIsSearchReady(true), OVERLAY_SAFETY_TIMEOUT_MS);
         return () => clearTimeout(id);
-    }, [isSearchReady]);
+    }, [isSearchReady, validGroupBy]);
 
-    // When the overlay is dismissed, skip column computation and JSX creation.
-    // The hook subscriptions (useSession, useOnyx) must remain unconditional per
-    // rules-of-hooks, but the derived work below is the expensive part.
-    if (isSearchReady) {
+    // When the overlay is dismissed or the search is grouped (SearchStaticList only renders flat transaction rows),
+    // skip column computation and JSX creation. The hook subscriptions above remain unconditional per rules-of-hooks.
+    if (isSearchReady || validGroupBy) {
         return {searchOverlayContent: null, onSearchContentReady, isOverlayActive: false};
     }
 
     const isTransaction = isTransactionSearchType(queryJSON?.type);
     const canSelectMultiple = isTransaction && (!shouldUseNarrowLayout || isMobileSelectionModeEnabled);
 
-    const validGroupBy = queryJSON ? getValidGroupBy(queryJSON.groupBy) : undefined;
     const shouldUseStrictDefaultExpenseColumns = currentSearchKey === CONST.SEARCH.SEARCH_KEYS.EXPENSES && !!queryJSON && isDefaultExpensesQuery(queryJSON);
 
     const searchData = searchResults?.data;

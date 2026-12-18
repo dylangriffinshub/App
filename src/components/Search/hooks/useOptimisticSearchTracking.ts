@@ -7,6 +7,7 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {flushPendingSearchWrite, getSearchWriteWatchKey, hasPendingSearchWrite} from '@libs/pendingSearchWrite';
 import {getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {isInvoiceReport} from '@libs/ReportUtils';
+import {getValidGroupBy} from '@libs/SearchQueryUtils';
 import {isReportActionEntry, isSearchDataLoaded, isTransactionEntry, isTransactionSearchType} from '@libs/SearchUIUtils';
 import {getPendingSubmitFollowUpAction} from '@libs/telemetry/submitFollowUpAction';
 
@@ -35,6 +36,8 @@ type UseOptimisticSearchTrackingParams = {
     transactions: OnyxCollection<Transaction> | undefined;
     /** Report actions collection used to augment search data with optimistic IOU actions. */
     reportActions: OnyxCollection<ReportActions> | undefined;
+    /** Whether the device is currently offline (skips waiting on server refetch for grouped searches). */
+    isOffline?: boolean;
 };
 
 /**
@@ -46,8 +49,9 @@ type UseOptimisticSearchTrackingParams = {
  * Returns `searchDataWithOptimisticTransaction` (used to compute filteredData -> sortedData)
  * and a `trackingState` object to pass to `useStableOptimisticSortedData`.
  */
-function useOptimisticSearchTracking({searchResults, queryJSON, currentUserAccountID, transactions, reportActions}: UseOptimisticSearchTrackingParams) {
+function useOptimisticSearchTracking({searchResults, queryJSON, currentUserAccountID, transactions, reportActions, isOffline = false}: UseOptimisticSearchTrackingParams) {
     const {type} = queryJSON;
+    const validGroupBy = getValidGroupBy(queryJSON.groupBy);
 
     const hasPendingWriteOnMount = hasPendingSearchWrite();
     const initialWatchKey = hasPendingWriteOnMount ? getSearchWriteWatchKey() : undefined;
@@ -59,6 +63,7 @@ function useOptimisticSearchTracking({searchResults, queryJSON, currentUserAccou
         cachedOptimisticItemIndex: 0,
         isCleanedUp: false,
         hasSwappedFromParent: false,
+        hasSeenGroupedLoading: false,
         rollbackTimeout: undefined,
     });
 
@@ -169,10 +174,11 @@ function useOptimisticSearchTracking({searchResults, queryJSON, currentUserAccou
         return () => cancelAnimationFrame(rafID);
     }, [isOptimisticTrackingCleared, optimisticWatchKey, transactions, type, doesOptimisticTransactionMatchQuery]);
 
-    // Augment search data with the optimistic transaction (before it appears in server snapshot).
+    // Augment flat search data with the optimistic transaction (before it appears in server snapshot).
+    // Grouped views receive optimistic group rows directly from SearchUpdate and never render top-level transaction entries.
     const searchDataWithOptimisticTransaction = (() => {
         const searchData = searchResults?.data;
-        if (!searchData || !isTransactionSearchType(type) || !optimisticWatchKey || isOptimisticTrackingCleared) {
+        if (!searchData || !isTransactionSearchType(type) || validGroupBy || !optimisticWatchKey || isOptimisticTrackingCleared) {
             return searchData;
         }
 
@@ -228,6 +234,7 @@ function useOptimisticSearchTracking({searchResults, queryJSON, currentUserAccou
         tracking.hasPendingWriteOnMount = true;
         tracking.isCleanedUp = false;
         tracking.hasSwappedFromParent = false;
+        tracking.hasSeenGroupedLoading = false;
         tracking.cachedOptimisticItem = null;
         setIsOptimisticTrackingCleared(false);
         setShowPendingExpensePlaceholder(shouldShowPlaceholder);
@@ -243,6 +250,9 @@ function useOptimisticSearchTracking({searchResults, queryJSON, currentUserAccou
         clearOptimisticTracking,
         setShowPendingExpensePlaceholder,
         setOptimisticWatchKey,
+        groupBy: validGroupBy,
+        optimisticTransaction,
+        isOffline,
     };
 
     return {

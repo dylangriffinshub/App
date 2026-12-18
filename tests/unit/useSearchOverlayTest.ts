@@ -2,6 +2,8 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import useSearchOverlay from '@hooks/useSearchOverlay';
 
+import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+
 let mockHasPendingSearchWrite = false;
 let mockIsFullscreenPreInsertedUnderRHP = false;
 let mockIsRevealingPreMountedFullscreen = false;
@@ -89,5 +91,32 @@ describe('useSearchOverlay', () => {
 
         // Then no overlay is shown, because this is the unchanged origin, not a revealed destination
         expect(result.current.isOverlayActive).toBe(false);
+    });
+
+    it('skips arming and rendering the flat overlay for grouped searches on mount and re-focus', () => {
+        // Given a grouped search query (e.g. Group by: Merchant) and a pending write
+        const queryJSON = buildSearchQueryJSON('type:expense group-by:merchant');
+        if (!queryJSON) {
+            throw new Error('Expected valid grouped queryJSON');
+        }
+        mockHasPendingSearchWrite = true;
+
+        // When Search mounts or regains focus with a pending write
+        const {result} = renderHook(() =>
+            useSearchOverlay({
+                searchResults: undefined,
+                queryJSON,
+                shouldUseNarrowLayout: false,
+                isMobileSelectionModeEnabled: false,
+                currentSearchKey: undefined,
+            }),
+        );
+        act(() => {
+            mockFocusCallback?.();
+        });
+
+        // Then the flat-row SearchStaticList overlay is never activated for grouped results
+        expect(result.current.isOverlayActive).toBe(false);
+        expect(result.current.searchOverlayContent).toBeNull();
     });
 });

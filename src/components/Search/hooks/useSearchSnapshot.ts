@@ -232,6 +232,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
         currentUserAccountID: accountID,
         transactions,
         reportActions,
+        isOffline,
     });
     const optimisticTransactionID = trackingState.optimisticWatchKey?.toString().replace(ONYXKEYS.COLLECTION.TRANSACTION, '');
     // Scope the live actions to the reports shown, so the selector filters only their actions and actions written to other reports never change the result.

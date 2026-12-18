@@ -3506,6 +3506,13 @@ function getCategoryGroupFilterValue(category: string): string {
     return category || CONST.SEARCH.CATEGORY_EMPTY_VALUE;
 }
 
+function normalizeGroupMerchant(rawMerchant: string | undefined): string {
+    if (!rawMerchant || rawMerchant === CONST.SEARCH.MERCHANT_EMPTY_VALUE || rawMerchant === CONST.TRANSACTION.UNKNOWN_MERCHANT || isInvalidMerchantValue(rawMerchant)) {
+        return '';
+    }
+    return rawMerchant;
+}
+
 /** The group for expenses without a merchant comes back with an empty value, which the search syntax spells as `MERCHANT_EMPTY_VALUE` */
 function getMerchantGroupFilterValue(merchant: string): string {
     return merchant || CONST.SEARCH.MERCHANT_EMPTY_VALUE;
@@ -4104,9 +4111,7 @@ function getMerchantSections(
             // - PARTIAL_TRANSACTION_MERCHANT ('(none)') - used for partial/incomplete transactions
             // - UNKNOWN_MERCHANT ('Unknown Merchant') - used when merchant cannot be determined
             const rawMerchant = merchantGroup.merchant;
-            const isEmptyMerchant =
-                !rawMerchant || rawMerchant === CONST.SEARCH.MERCHANT_EMPTY_VALUE || rawMerchant === CONST.TRANSACTION.UNKNOWN_MERCHANT || isInvalidMerchantValue(rawMerchant);
-            const formattedMerchant = isEmptyMerchant ? translate('search.noMerchant') : rawMerchant;
+            const formattedMerchant = normalizeGroupMerchant(rawMerchant) || translate('search.noMerchant');
 
             merchantSections[key] = {
                 groupedBy: CONST.SEARCH.GROUP_BY.MERCHANT,
@@ -8979,7 +8984,17 @@ function isTransactionMatchWithGroupItem(transaction: OnyxTypes.Transaction, gro
         return (transaction.category ?? '') === (isTransactionCategoryGroupListItemType(groupItem) ? (groupItem.category ?? '') : '');
     }
     if (groupBy === CONST.SEARCH.GROUP_BY.MERCHANT) {
-        return (transaction.merchant ?? '') === (isTransactionMerchantGroupListItemType(groupItem) ? (groupItem.merchant ?? '') : '');
+        if (!isTransactionMerchantGroupListItemType(groupItem)) {
+            return false;
+        }
+        return normalizeGroupMerchant(getTransactionMerchant(transaction)).toLowerCase() === normalizeGroupMerchant(groupItem.merchant).toLowerCase();
+    }
+    if (groupBy === CONST.SEARCH.GROUP_BY.TAG) {
+        if (!isTransactionTagGroupListItemType(groupItem) || groupItem.tagLevel !== undefined) {
+            return false;
+        }
+        const transactionTag = transaction.tag ?? '';
+        return isEmptyTagGroupValue(transactionTag) ? isEmptyTagGroupValue(groupItem.tag) : transactionTag === groupItem.tag;
     }
     if (groupBy === CONST.SEARCH.GROUP_BY.DAY) {
         const transactionDateString = getTransactionCreatedDate(transaction);
