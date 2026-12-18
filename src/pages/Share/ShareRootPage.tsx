@@ -10,7 +10,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {addTempShareFile, addValidatedShareFile, clearShareData} from '@libs/actions/Share';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import {getErrorCode, getErrorMessage} from '@libs/ErrorUtils';
-import {splitExtensionFromFileName, validateImageForCorruption} from '@libs/fileDownload/FileUtils';
+import {getMimeType, isUnknownMimeType, splitExtensionFromFileName, validateImageForCorruption} from '@libs/fileDownload/FileUtils';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import OnyxTabNavigator, {TopTab} from '@libs/Navigation/OnyxTabNavigator';
@@ -24,6 +24,8 @@ import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {ShareTempFile} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
+
+import type {SharedFile} from '@expensify/nitro-utils';
 
 import React, {useEffect, useRef, useState} from 'react';
 import {Alert, Linking, View} from 'react-native';
@@ -43,6 +45,23 @@ function showErrorAlert(title: string, message: string) {
         },
     ]);
     Navigation.navigate(ROUTES.HOME);
+}
+
+/**
+ * Resolves generic OS fallback MIME types (`application/octet-stream` on iOS or the Android wildcard type) from the
+ * shared file's extension so formats without system UTI/MimeTypeMap entries (such as `.aba`) are accepted and uploaded
+ * with their real MIME type. Empty MIME strings stay unmapped so shares that omit a MIME type remain rejected.
+ */
+function resolveSharedFileMimeType(file: SharedFile): SharedFile {
+    if (file.mimeType !== 'application/octet-stream' && file.mimeType !== '*/*') {
+        return file;
+    }
+    const {fileExtension} = splitExtensionFromFileName(file.content);
+    if (!fileExtension) {
+        return file;
+    }
+    const resolvedMimeType = getMimeType(fileExtension);
+    return isUnknownMimeType(resolvedMimeType) ? file : {...file, mimeType: resolvedMimeType};
 }
 
 function ShareRootPage() {
@@ -136,7 +155,7 @@ function ShareRootPage() {
         // This read stays a promise chain because the mount effect calls this function, and the React Compiler lint treats state set after an await as state set during the effect.
         ShareActionHandler.processFiles()
             .then((sharedFiles) => {
-                const tempFile = sharedFiles.at(0);
+                const rawTempFile = sharedFiles.at(0);
                 // Only MIME types are logged, never file names: copied files keep the names the user gave them.
                 Log.info('[ShareRootPage] Processed the shared files', false, {
                     count: sharedFiles.length,
@@ -145,11 +164,12 @@ function ShareRootPage() {
                 if (errorTitle || isOutdatedRead()) {
                     return;
                 }
-                if (!tempFile) {
+                if (!rawTempFile) {
                     setErrorTitle(translate('attachmentPicker.attachmentError'));
                     setErrorMessage(translate('attachmentView.attachmentNotFound'));
                     return;
                 }
+                const tempFile = resolveSharedFileMimeType(rawTempFile);
                 if (!shareFileMimeTypes.includes(tempFile.mimeType)) {
                     setErrorTitle(translate('attachmentPicker.wrongFileType'));
                     setErrorMessage(translate('attachmentPicker.notAllowedExtension'));

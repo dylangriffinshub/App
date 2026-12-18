@@ -40,8 +40,15 @@ class HybridShareActionHandler : HybridShareActionHandlerSpec() {
             throw IOException("The shared file is missing, unreadable or outside the share folder")
         }
 
-        val mimeType = share.optString(MIME_TYPE_KEY)
+        val mimeType = resolveMimeType(file, share.optString(MIME_TYPE_KEY))
         return SharedFile(file.name, Uri.fromFile(file).toString(), mimeType, processedAt, getAspectRatio(file, mimeType))
+    }
+
+    private fun resolveMimeType(file: File, rawMimeType: String): String {
+        if (rawMimeType.isEmpty() || rawMimeType == WILDCARD_MIME_TYPE || rawMimeType == DEFAULT_MIME_TYPE) {
+            return FALLBACK_MIME_TYPES_BY_EXTENSION[file.extension.lowercase()] ?: rawMimeType
+        }
+        return rawMimeType
     }
 
     private fun getAspectRatio(file: File, mimeType: String): Double {
@@ -100,6 +107,9 @@ class HybridShareActionHandler : HybridShareActionHandlerSpec() {
 
         private const val TEXT_ID = "text"
         private const val TEXT_MIME_TYPE = "txt"
+        private const val WILDCARD_MIME_TYPE = "*/*"
+        private const val DEFAULT_MIME_TYPE = "application/octet-stream"
+        private val FALLBACK_MIME_TYPES_BY_EXTENSION = mapOf("aba" to "text/plain")
         private const val DEFAULT_ASPECT_RATIO = 1.0
     }
 }

@@ -7,7 +7,7 @@ object IntentHandlerFactory {
         if (mimeType == null) return null
 
         return when {
-            mimeType.matches(Regex("(image|application|audio|video)/.*")) -> FileIntentHandler(context)
+            mimeType == "*/*" || mimeType.matches(Regex("(image|application|audio|video)/.*")) -> FileIntentHandler(context)
             mimeType.startsWith("text/") -> TextIntentHandler(context)
             else -> throw UnsupportedOperationException("Unsupported MIME type: $mimeType")
         }

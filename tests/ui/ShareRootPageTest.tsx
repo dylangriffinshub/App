@@ -374,4 +374,48 @@ describe('ShareRootPage', () => {
         // Then the reopened screen's share is kept, because a screen that has closed must not overwrite it
         expect(await Onyx.get(ONYXKEYS.SHARE_TEMP_FILE)).toEqual(SHARED_PDF);
     });
+
+    it.each([
+        ['iOS application/octet-stream fallback', 'application/octet-stream'],
+        ['Android */* wildcard fallback', '*/*'],
+    ])('resolves a shared .aba file with %s to text/plain without error', async (_, fallbackMimeType) => {
+        // Given a shared .aba file whose OS share handler could not resolve a specific MIME type
+        const sharedABA: SharedFile = {
+            id: '1700000000004_ABA_Report_123.aba',
+            content: 'file:///shared/ABA_Report_123.aba',
+            mimeType: fallbackMimeType,
+            processedAt: '1700000000004',
+            aspectRatio: 1,
+        };
+        jest.mocked(ShareActionHandler.processFiles).mockResolvedValue([sharedABA]);
+
+        // When the Share screen opens
+        await renderShareRootPage();
+
+        // Then it is normalized to text/plain and stored without showing an attachment or file-type error
+        expect(await Onyx.get(ONYXKEYS.SHARE_TEMP_FILE)).toEqual({
+            ...sharedABA,
+            mimeType: CONST.SHARE_FILE_MIMETYPE.TEXT,
+        });
+        expect(alertSpy).not.toHaveBeenCalled();
+    });
+
+    it('still rejects an unrecognized binary file with application/octet-stream', async () => {
+        // Given an arbitrary binary file whose extension has no allowed MIME type
+        const sharedBinary: SharedFile = {
+            id: '1700000000005_archive.bin',
+            content: 'file:///shared/archive.bin',
+            mimeType: 'application/octet-stream',
+            processedAt: '1700000000005',
+            aspectRatio: 1,
+        };
+        jest.mocked(ShareActionHandler.processFiles).mockResolvedValue([sharedBinary]);
+
+        // When the Share screen opens
+        await renderShareRootPage();
+
+        // Then the user is still told the file type is not allowed
+        expect(alertSpy).toHaveBeenCalledWith(translateLocal('attachmentPicker.wrongFileType'), translateLocal('attachmentPicker.notAllowedExtension'), expect.any(Array));
+        expect(await Onyx.get(ONYXKEYS.SHARE_TEMP_FILE)).toBeUndefined();
+    });
 });

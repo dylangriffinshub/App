@@ -217,6 +217,12 @@ function getFileNameWithFallback(fileName: string | null | undefined, uri: strin
 const MIME_TYPE_EXTENSION_OVERRIDES = new Map<string, string>([['video/quicktime', 'mov']]);
 
 /**
+ * MIME types for extensions absent from mime-db so share and download flows treat them as their real format
+ * instead of falling back to `application/octet-stream`.
+ */
+const EXTENSION_MIME_TYPE_OVERRIDES = new Map<string, string>([['aba', CONST.SHARE_FILE_MIMETYPE.TEXT]]);
+
+/**
  * Returns the most common file extension registered for a MIME type, e.g. `video/mp4` resolves to `mp4`.
  * Returns undefined for an empty or unrecognized MIME type so callers can pick their own fallback.
  */
@@ -260,6 +266,11 @@ let mimeTypeByExtension: Map<string, string> | undefined;
  * The extension map is built on first use because mime-db holds a few thousand entries.
  */
 function getMimeType(fileExtension: string): string {
+    const normalizedExtension = fileExtension.toLowerCase();
+    const overriddenMimeType = EXTENSION_MIME_TYPE_OVERRIDES.get(normalizedExtension);
+    if (overriddenMimeType) {
+        return overriddenMimeType;
+    }
     if (!mimeTypeByExtension) {
         mimeTypeByExtension = new Map();
         for (const [mimeType, {extensions}] of Object.entries(mimeDb)) {
@@ -270,7 +281,7 @@ function getMimeType(fileExtension: string): string {
             }
         }
     }
-    return mimeTypeByExtension.get(fileExtension.toLowerCase()) ?? 'application/octet-stream';
+    return mimeTypeByExtension.get(normalizedExtension) ?? 'application/octet-stream';
 }
 
 /**

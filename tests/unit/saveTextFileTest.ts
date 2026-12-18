@@ -2,7 +2,11 @@ import localFileCreate from '@libs/localFileCreate';
 import saveTextFileNative from '@libs/saveTextFile/index.native';
 import type SaveTextFile from '@libs/saveTextFile/types';
 
+import CONST from '@src/CONST';
+
 import type {ShareOptions} from 'react-native-share';
+
+import {Platform} from 'react-native';
 
 const mockUnlink = jest.fn<Promise<void>, [string]>();
 const mockWriteFile = jest.fn<Promise<void>, [string, string, string]>();
@@ -28,12 +32,15 @@ const file = {
 const options = {fileName: file.newFileName, content: 'example'};
 
 describe('saveTextFile', () => {
+    const originalOS = Platform.OS;
+
     beforeEach(() => {
         jest.useFakeTimers();
         jest.mocked(localFileCreate).mockResolvedValue(file);
     });
 
     afterEach(() => {
+        Platform.OS = originalOS;
         jest.runOnlyPendingTimers();
         jest.useRealTimers();
         jest.restoreAllMocks();
@@ -78,6 +85,7 @@ describe('saveTextFile', () => {
     });
 
     it('shares a temporary file on native and removes it after sharing', async () => {
+        Platform.OS = 'ios';
         mockWriteFile.mockResolvedValueOnce(undefined);
         mockShareOpen.mockResolvedValueOnce({success: true, message: ''});
         mockUnlink.mockResolvedValueOnce(undefined);
@@ -87,9 +95,38 @@ describe('saveTextFile', () => {
         expect(mockWriteFile).toHaveBeenCalledWith('/cache/onyx-state.txt', options.content, 'utf8');
         expect(mockShareOpen).toHaveBeenCalledWith({
             url: 'file:///cache/onyx-state.txt',
+            type: CONST.SHARE_FILE_MIMETYPE.TEXT,
             failOnCancel: false,
         });
         expect(mockUnlink).toHaveBeenCalledWith('/cache/onyx-state.txt');
+    });
+
+    it('shares an ABA file on Android with text/plain MIME type and keeps the cache file readable after target selection', async () => {
+        Platform.OS = 'android';
+        const abaOptions = {fileName: 'ABA_Report_123.aba', content: '0                 01BQL       MY COMPANY                123456PAYROLL     261218'};
+        mockWriteFile.mockResolvedValueOnce(undefined);
+        mockShareOpen.mockResolvedValueOnce({success: true, message: 'com.expensify.chat/.MainActivity'});
+
+        await saveTextFileNative(abaOptions);
+
+        expect(mockWriteFile).toHaveBeenCalledWith('/cache/ABA_Report_123.aba', abaOptions.content, 'utf8');
+        expect(mockShareOpen).toHaveBeenCalledWith({
+            url: 'file:///cache/ABA_Report_123.aba',
+            type: CONST.SHARE_FILE_MIMETYPE.TEXT,
+            failOnCancel: false,
+        });
+        expect(mockUnlink).not.toHaveBeenCalled();
+    });
+
+    it('removes the Android temporary file when the user cancels the share sheet', async () => {
+        Platform.OS = 'android';
+        mockWriteFile.mockResolvedValueOnce(undefined);
+        mockShareOpen.mockResolvedValueOnce({success: false, message: 'CANCELED'});
+        mockUnlink.mockResolvedValueOnce(undefined);
+
+        await saveTextFileNative({fileName: 'ABA_Report_123.aba', content: 'aba'});
+
+        expect(mockUnlink).toHaveBeenCalledWith('/cache/ABA_Report_123.aba');
     });
 
     it('removes the native temporary file and propagates a share failure', async () => {

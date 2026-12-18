@@ -110,6 +110,25 @@ class ShareViewController: UIViewController {
     
     private func loadData(for attachment: NSItemProvider, in folder: URL, group: DispatchGroup, completion: @escaping (FileSaveError?) -> Void) {
         os_log("Loading data for attachment")
+        // File URLs without a system-registered MIME/data UTI (such as `.aba`) can return raw Data when queried via kUTTypeData; load the file URL object directly when available.
+        if attachment.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            _ = attachment.loadObject(ofClass: URL.self) { (url, error) in
+                DispatchQueue.main.async {
+                    if let url = url {
+                        os_log("Handling file URL: %@", url.absoluteString)
+                        self.handleURLData(url as NSURL, folder: folder, completion: completion)
+                        return
+                    }
+                    os_log("Failed to load file URL directly (%@); falling back to loadItem", error?.localizedDescription ?? "unknown")
+                    self.loadItemData(for: attachment, in: folder, completion: completion)
+                }
+            }
+            return
+        }
+        loadItemData(for: attachment, in: folder, completion: completion)
+    }
+
+    private func loadItemData(for attachment: NSItemProvider, in folder: URL, completion: @escaping (FileSaveError?) -> Void) {
         let isURL = attachment.hasItemConformingToTypeIdentifier("public.url") && !attachment.hasItemConformingToTypeIdentifier("public.file-url")
         let typeIdentifier = isURL ? (kUTTypeURL as String) : (kUTTypeData as String)
         
@@ -162,6 +181,9 @@ class ShareViewController: UIViewController {
         } else if let url = data as? NSURL {
             os_log("Handling URL data: %@", url)
             handleURLData(url, folder: folder, completion: completion)
+        } else if let rawData = data as? Data, let url = URL(dataRepresentation: rawData, relativeTo: nil), url.isFileURL {
+            os_log("Handling Data file URL: %@", url.absoluteString)
+            handleURLData(url as NSURL, folder: folder, completion: completion)
         } else if let file = data as? UIImage {
             os_log("Handling image data")
             handleImageData(file, folder: folder, completion: completion)
@@ -186,7 +208,14 @@ class ShareViewController: UIViewController {
             return
         }
         
-        let fileData = NSData(contentsOf: url as URL) as Data?
+        let fileURL = url as URL
+        let didStartAccessing = fileURL.startAccessingSecurityScopedResource()
+        defer {
+            if didStartAccessing {
+                fileURL.stopAccessingSecurityScopedResource()
+            }
+        }
+        let fileData = NSData(contentsOf: fileURL) as Data?
         processAndSave(data: fileData, filename: filename, folder: folder, completion: completion)
     }
     

@@ -16,6 +16,7 @@ final class HybridShareActionHandler: HybridShareActionHandlerSpec {
 
     private static let sharedTextMimeType = "txt"
     private static let defaultMimeType = "application/octet-stream"
+    private static let fallbackMimeTypesByExtension = ["aba": "text/plain"]
     private static let defaultAspectRatio = 1.0
 
     public var memorySize: Int { MemoryLayout<HybridShareActionHandler>.size }
@@ -64,9 +65,16 @@ final class HybridShareActionHandler: HybridShareActionHandlerSpec {
             return SharedFile(id: id, content: text, mimeType: sharedTextMimeType, processedAt: processedAt, aspectRatio: defaultAspectRatio)
         }
 
-        let mimeType = UTType(filenameExtension: fileURL.pathExtension)?.preferredMIMEType ?? defaultMimeType
+        let mimeType = resolveMimeType(for: fileURL)
         let aspectRatio = await getAspectRatio(of: fileURL, mimeType: mimeType)
         return SharedFile(id: id, content: fileURL.absoluteString, mimeType: mimeType, processedAt: processedAt, aspectRatio: aspectRatio)
+    }
+
+    private static func resolveMimeType(for fileURL: URL) -> String {
+        if let mimeType = UTType(filenameExtension: fileURL.pathExtension)?.preferredMIMEType {
+            return mimeType
+        }
+        return fallbackMimeTypesByExtension[fileURL.pathExtension.lowercased()] ?? defaultMimeType
     }
 
     private static func getAspectRatio(of fileURL: URL, mimeType: String) async -> Double {

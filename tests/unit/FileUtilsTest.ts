@@ -72,6 +72,8 @@ describe('FileUtils', () => {
             ['3gp', 'video/3gpp'],
             ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
             ['txt', 'text/plain'],
+            ['aba', 'text/plain'],
+            ['ABA', 'text/plain'],
             ['csv', 'text/csv'],
             ['pdf', 'application/pdf'],
             ['html', 'text/html'],
