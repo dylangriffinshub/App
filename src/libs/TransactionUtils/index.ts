@@ -501,13 +501,23 @@ function isCreatedMissing(transaction: OnyxEntry<Transaction>) {
     return transaction?.created === '' && (!transaction.created || transaction.modifiedCreated === '');
 }
 
-function areRequiredFieldsEmpty(transaction: OnyxEntry<Transaction>, transactionReport: OnyxEntry<Report>): boolean {
+/**
+ * Check whether the transaction is missing its date or a required amount (the fields that determine
+ * whether the expense's value is settled). Merchant completeness is checked separately in `areRequiredFieldsEmpty`.
+ */
+function hasMissingRequiredSettlementFields(transaction: OnyxEntry<Transaction>, transactionReport: OnyxEntry<Report>): boolean {
     const isFromExpenseReport = transactionReport?.type === CONST.REPORT.TYPE.EXPENSE;
     const isUnreportedExpense = isExpenseUnreported(transaction);
     const isZeroAmountAllowed = isFromExpenseReport || isUnreportedExpense;
     const isMissingAmount = isFailedScanAmountPlaceholder(transaction) || (!isZeroAmountAllowed && isAmountMissing(transaction, false));
 
-    return (isFromExpenseReport && isMerchantMissing(transaction)) || isCreatedMissing(transaction) || isMissingAmount;
+    return isCreatedMissing(transaction) || isMissingAmount;
+}
+
+function areRequiredFieldsEmpty(transaction: OnyxEntry<Transaction>, transactionReport: OnyxEntry<Report>): boolean {
+    const isFromExpenseReport = transactionReport?.type === CONST.REPORT.TYPE.EXPENSE;
+
+    return (isFromExpenseReport && isMerchantMissing(transaction)) || hasMissingRequiredSettlementFields(transaction, transactionReport);
 }
 
 /**
@@ -1490,11 +1500,12 @@ function recalculateUnreportedTransactionDetails() {
 }
 
 /**
- * Check if the transaction has a smartscan failed with missing fields before violation is written
+ * Check if a scan-failed transaction is still missing its amount or date before violation is written.
+ * A missing merchant alone is a warning/violation tracked by areRequiredFieldsEmpty, not an unsettled expense value.
  */
 function hasSmartScanFailedWithMissingFields(transactions: Transaction[], report: OnyxEntry<Report>): boolean {
     return transactions.some(
-        (transaction) => isScanRequest(transaction) && transaction?.receipt?.state === CONST.IOU.RECEIPT_STATE.SCAN_FAILED && hasMissingSmartscanFields(transaction, report),
+        (transaction) => isScanRequest(transaction) && transaction?.receipt?.state === CONST.IOU.RECEIPT_STATE.SCAN_FAILED && hasMissingRequiredSettlementFields(transaction, report),
     );
 }
 

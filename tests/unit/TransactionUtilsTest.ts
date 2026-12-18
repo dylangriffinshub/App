@@ -7670,3 +7670,59 @@ describe('removeSettledAndApprovedTransactions', () => {
         expect(mergeable).toEqual([]);
     });
 });
+
+describe('hasSmartScanFailedWithMissingFields and settlement eligibility with empty merchant', () => {
+    const expenseReport = {...createRandomReport(1), type: CONST.REPORT.TYPE.EXPENSE, currency: 'USD'} as Report;
+    const iouReport = {...createRandomReport(2), type: CONST.REPORT.TYPE.IOU, currency: 'USD'} as Report;
+    const buildScanFailedTransaction = (values: Partial<Transaction>) =>
+        generateTransaction({
+            amount: 0,
+            modifiedAmount: undefined,
+            merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
+            modifiedMerchant: '',
+            created: '2026-12-01',
+            iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+            receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED, source: 'receipt.jpg'},
+            ...values,
+        });
+
+    it('treats a scan-failed expense with a server-persisted amount and empty merchant as settled while keeping areRequiredFieldsEmpty true', () => {
+        const transaction = buildScanFailedTransaction({amount: -1500});
+
+        expect(TransactionUtils.hasSmartScanFailedWithMissingFields([transaction], expenseReport)).toBe(false);
+        expect(TransactionUtils.hasOnlyUnsettledExpenses([transaction], expenseReport)).toBe(false);
+        expect(TransactionUtils.isExpenseValueUnsettled(transaction, expenseReport)).toBe(false);
+        expect(TransactionUtils.areRequiredFieldsEmpty(transaction, expenseReport)).toBe(true);
+    });
+
+    it('treats a scan-failed expense with a valid modifiedAmount and empty merchant as settled', () => {
+        const transaction = buildScanFailedTransaction({modifiedAmount: -1500});
+
+        expect(TransactionUtils.hasSmartScanFailedWithMissingFields([transaction], expenseReport)).toBe(false);
+        expect(TransactionUtils.hasOnlyUnsettledExpenses([transaction], expenseReport)).toBe(false);
+        expect(TransactionUtils.isExpenseValueUnsettled(transaction, expenseReport)).toBe(false);
+    });
+
+    it('still blocks a scan-failed expense whose amount is an unset placeholder', () => {
+        const transaction = buildScanFailedTransaction({merchant: 'Merchant'});
+
+        expect(TransactionUtils.hasSmartScanFailedWithMissingFields([transaction], expenseReport)).toBe(true);
+        expect(TransactionUtils.hasOnlyUnsettledExpenses([transaction], expenseReport)).toBe(true);
+        expect(TransactionUtils.isExpenseValueUnsettled(transaction, expenseReport)).toBe(true);
+    });
+
+    it('still blocks a scan-failed expense with a valid amount when created date is missing', () => {
+        const transaction = buildScanFailedTransaction({amount: -1500, created: ''});
+
+        expect(TransactionUtils.hasSmartScanFailedWithMissingFields([transaction], expenseReport)).toBe(true);
+        expect(TransactionUtils.hasOnlyUnsettledExpenses([transaction], expenseReport)).toBe(true);
+        expect(TransactionUtils.isExpenseValueUnsettled(transaction, expenseReport)).toBe(true);
+    });
+
+    it('still blocks a scan-failed IOU expense with a confirmed zero amount where zero is disallowed', () => {
+        const transaction = buildScanFailedTransaction({amount: 0, isAmountSet: true});
+
+        expect(TransactionUtils.hasSmartScanFailedWithMissingFields([transaction], iouReport)).toBe(true);
+        expect(TransactionUtils.hasOnlyUnsettledExpenses([transaction], iouReport)).toBe(true);
+    });
+});

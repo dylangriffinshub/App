@@ -295,6 +295,63 @@ describe('TodosUtils', () => {
             });
         });
 
+        describe('scan-failed expenses with empty merchant in Needs approval', () => {
+            const buildSubmittedReportWithTransaction = (reportID: string, transactionOverrides: Partial<Transaction>) => {
+                const report = createMockReport(reportID, {
+                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                    ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                    managerID: CURRENT_USER_ACCOUNT_ID,
+                });
+                const policy = createMockPolicy(POLICY_ID, {
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                });
+                const transaction = createMockTransaction(`trans_${reportID}`, reportID, {
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                    receipt: {source: 'receipt.jpg', state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
+                    merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
+                    modifiedMerchant: '',
+                    created: '2026-12-01',
+                    amount: 0,
+                    modifiedAmount: undefined,
+                    ...transactionOverrides,
+                });
+
+                return {
+                    ...baseParams,
+                    allReports: toReportsCollection([report]),
+                    allTransactions: toTransactionsCollection([transaction]),
+                    allPolicies: toPoliciesCollection([policy]),
+                };
+            };
+
+            it('keeps the report in reportsToApprove when the scan-failed expense has a server-persisted amount and empty merchant', () => {
+                const result = createTodosReportsAndTransactions(buildSubmittedReportWithTransaction('scan_failed_amount', {amount: -1500}));
+
+                expect(result.reportsToApprove.map((report) => report.reportID)).toEqual(['scan_failed_amount']);
+            });
+
+            it('keeps the report in reportsToApprove when the scan-failed expense has a modifiedAmount and empty merchant', () => {
+                const result = createTodosReportsAndTransactions(buildSubmittedReportWithTransaction('scan_failed_modified_amount', {modifiedAmount: -1500}));
+
+                expect(result.reportsToApprove.map((report) => report.reportID)).toEqual(['scan_failed_modified_amount']);
+            });
+
+            it('excludes the report from reportsToApprove when the scan-failed expense still has an unset placeholder amount', () => {
+                const result = createTodosReportsAndTransactions(buildSubmittedReportWithTransaction('scan_failed_placeholder', {merchant: 'Merchant'}));
+
+                expect(result.reportsToApprove).toEqual([]);
+            });
+
+            it('excludes the report from reportsToApprove when the scan-failed expense has a valid amount but missing created date', () => {
+                const result = createTodosReportsAndTransactions(buildSubmittedReportWithTransaction('scan_failed_missing_date', {amount: -1500, created: ''}));
+
+                expect(result.reportsToApprove).toEqual([]);
+            });
+        });
+
         it('excludes a report the current user approves for but does not own from the submit bucket', async () => {
             const OTHER_USER_EMAIL = 'owner@mail.com';
             const personalDetailsList = {
