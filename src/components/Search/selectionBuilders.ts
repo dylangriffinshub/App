@@ -455,6 +455,7 @@ function deselectSharedGroup(
     groupKey: string,
     loadedRowKeys: string[],
     getSharedGroupKeys: SharedGroupKeysLookup,
+    isCollapsedSharedGroup = false,
 ): {selectedTransactions: SelectedTransactions; touchedGroupKeys: Set<string>} {
     const nextSelectedTransactions = {...selectedTransactions};
     delete nextSelectedTransactions[groupKey];
@@ -474,9 +475,9 @@ function deselectSharedGroup(
         // A row checked on its own in this group loses that check as it would a header check, so it moves under another group's check that still covers it
         const storedCheck = isRowCheckedOnItsOwnInGroup(transaction, groupKey) ? {...transaction, isSelectedViaGroup: true} : transaction;
         let releasedTransaction = releaseGroupChecks(storedCheck, endedGroupKeys);
-        // A row checked on its own in another group stays checked there, unless this group lists it, since its header counts that check and has to be able to clear it
-        const isKeptByItsOwnCheck =
-            !loadedRowKeys.includes(key) && !!transaction.groupKey && transaction.groupKey !== groupKey && isRowCheckedOnItsOwnInGroup(transaction, transaction.groupKey);
+        // A row checked on its own in another group stays checked there when this group is collapsed or doesn't list it;
+        // an expanded group's header counts that check and has to be able to clear it.
+        const isKeptByItsOwnCheck = (isCollapsedSharedGroup || !loadedRowKeys.includes(key)) && isRowCheckedIndividuallyElsewhere(transaction, groupKey);
         if (getClaimedGroupKeys(releasedTransaction).length === 0 && !isKeptByItsOwnCheck) {
             // A collapsed group's entry holds the expense through the expense's violations, so the expense moves under that group's check
             const holdingGroupKey = getSharedGroupKeys(transaction.transaction).find(
@@ -530,6 +531,18 @@ function addGroupCheckToHeldRows(
 /** Whether a row was checked on its own in the given group, which other groups' header checks on the row leave in place. */
 function isRowCheckedOnItsOwnInGroup(transaction: SelectedTransactionInfo | undefined, groupKey: string): boolean {
     return !!transaction?.isSelected && !transaction.isSelectedViaGroup && transaction.groupKey === groupKey;
+}
+
+/** Whether a row was checked on its own in a group other than the given one, which a collapsed shared group leaves untouched. */
+function isRowCheckedIndividuallyElsewhere(transaction: SelectedTransactionInfo | undefined, groupKey: string | undefined): boolean {
+    return (
+        !!groupKey &&
+        isGroupEntry(groupKey) &&
+        !!transaction?.groupKey &&
+        isGroupEntry(transaction.groupKey) &&
+        transaction.groupKey !== groupKey &&
+        isRowCheckedOnItsOwnInGroup(transaction, transaction.groupKey)
+    );
 }
 
 /**
@@ -888,6 +901,9 @@ type GroupSelectionParams = {
 
     /** How many rows the group holds, loaded or not, or undefined where the group carries no count */
     groupCount: number | undefined;
+
+    /** True when groups share expenses and this group is collapsed, so cached rows checked on their own elsewhere stay owned there */
+    isCollapsedSharedGroup?: boolean;
 };
 
 /** Whether clicking a group's checkbox means "deselect": true once any row under it reads as checked. */
@@ -897,22 +913,34 @@ function isGroupSelected(params: GroupSelectionParams): boolean {
 }
 
 /** What a group's checkbox shows: fully checked, and whether only some of its rows are. Rows being deleted count for neither. */
-function getGroupCheckboxState({groupKey, children, selectedTransactions, excludedTransactions, areAllMatchingItemsSelected, groupCount}: GroupSelectionParams): {
+function getGroupCheckboxState({
+    groupKey,
+    children,
+    selectedTransactions,
+    excludedTransactions,
+    areAllMatchingItemsSelected,
+    groupCount,
+    isCollapsedSharedGroup = false,
+}: GroupSelectionParams): {
     isSelectAllChecked: boolean;
     isIndeterminate: boolean;
 } {
     let selectableCount = 0;
     let checkedCount = 0;
-    // Where groups share expenses, an expense checked only through another group's header is not checked in this group, so the checkbox shows this group's own check
+    // Where groups share expenses, an expense checked only through another group's header is not checked in this group, so the checkbox shows this group's own check.
+    // A collapsed shared group also ignores cached rows checked on their own in another group, matching a never-loaded collapsed group.
     const isCheckedOnlyThroughOtherGroups = (rowKey: string) => {
-        const claimedGroupKeys = getClaimedGroupKeys(selectedTransactions[rowKey]);
-        return (
-            !!groupKey &&
-            claimedGroupKeys.length > 0 &&
-            !claimedGroupKeys.some((claimedGroupKey) => claimedGroupKey === groupKey) &&
-            !selectedTransactions[groupKey]?.isSelected &&
-            !isRowCheckedOnItsOwnInGroup(selectedTransactions[rowKey], groupKey)
-        );
+        const entry = selectedTransactions[rowKey];
+        const claimedGroupKeys = getClaimedGroupKeys(entry);
+        if (
+            !groupKey ||
+            selectedTransactions[groupKey]?.isSelected ||
+            isRowCheckedOnItsOwnInGroup(entry, groupKey) ||
+            claimedGroupKeys.some((claimedGroupKey) => claimedGroupKey === groupKey)
+        ) {
+            return false;
+        }
+        return claimedGroupKeys.length > 0 || (isCollapsedSharedGroup && isRowCheckedIndividuallyElsewhere(entry, groupKey));
     };
     for (const child of children) {
         if (isTransactionPendingDelete(child)) {
@@ -1500,6 +1528,7 @@ export {
     isGroupSelected,
     getGroupCheckboxState,
     isRowChecked,
+    isRowCheckedIndividuallyElsewhere,
     getGroupByCount,
     resolveGroupCount,
     getFullyDeletedGroupKeysByTransactionID,

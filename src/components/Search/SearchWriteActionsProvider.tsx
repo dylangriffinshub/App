@@ -58,6 +58,7 @@ import {
     getSelectedRowKeysByGroupKey,
     isGroupSelected,
     isRowChecked,
+    isRowCheckedIndividuallyElsewhere,
     mapEmptyReportToSelectedEntry,
     mapTransactionItemToSelectedEntry,
     prepareTransactionsList,
@@ -744,6 +745,7 @@ function SearchWriteActionsProvider({
     // Read at the gesture: closing over it would give every row a new `toggle` each time a group opens.
     const groupKeyByChildKeyRef = useRef<ReadonlyMap<string, string>>(new Map());
     const childrenByGroupKeyRef = useRef<ReadonlyMap<string, TransactionListItemType[]>>(new Map());
+    const openGroupKeysRef = useRef(openGroupKeys);
 
     const searchResultsData = searchResults?.data;
     const currentUserEmail = email ?? '';
@@ -773,7 +775,12 @@ function SearchWriteActionsProvider({
         groupKey: string | undefined,
         claimedGroupCountField: {claimedGroupCount?: number},
         existingEntry?: SelectedTransactionInfo,
+        isCollapsedGroup = false,
     ): [string, SelectedTransactionInfo] => {
+        if (isCollapsedGroup && groupKey && existingEntry && isRowCheckedIndividuallyElsewhere(existingEntry, groupKey)) {
+            // Preserve the row's own check in the group where the user checked it, and record this collapsed group's claim alongside it.
+            return [item.keyForList, {...existingEntry, ...getOtherGroupChecksField({...existingEntry.otherGroupChecks, [groupKey]: claimedGroupCountField})}];
+        }
         const [key, entry] = buildSelectedEntry(item);
         // Where groups share expenses, the groups whose header checks already cover the row keep covering it alongside this one, each at its own count.
         const otherGroupChecks = getSharedGroupKeys && existingEntry?.isSelected ? getOtherGroupChecksExcept(existingEntry, groupKey) : undefined;
@@ -792,7 +799,8 @@ function SearchWriteActionsProvider({
     useLayoutEffect(() => {
         groupKeyByChildKeyRef.current = groupKeyByChildKey;
         childrenByGroupKeyRef.current = childrenByGroupKey;
-    }, [groupKeyByChildKey, childrenByGroupKey]);
+        openGroupKeysRef.current = openGroupKeys;
+    }, [groupKeyByChildKey, childrenByGroupKey, openGroupKeys]);
 
     const isShiftRangeHeaderItem = (item: SearchData[number]) => isTransactionGroupListItemType(item) && hasValidGroupBy;
 
@@ -803,6 +811,7 @@ function SearchWriteActionsProvider({
     const readGroupLookups = () => ({
         groupKeyByChildKey: groupKeyByChildKeyRef.current,
         childrenByGroupKey: childrenByGroupKeyRef.current,
+        openGroupKeys: openGroupKeysRef.current,
         buildSelectedEntry,
         getGroupCount: (groupKey: string, group?: TransactionGroupListItemType) => resolveGroupCount(group ?? groupByKey.get(groupKey), searchResultsData, groupKey),
         getSharedGroupKeys,
@@ -826,6 +835,8 @@ function SearchWriteActionsProvider({
         return recountedSelection;
     };
 
+    const isCollapsedSharedGroup = (groupKey: string | undefined, lookups = readGroupLookups()) => doGroupsShareExpenses && !!groupKey && !lookups.openGroupKeys.has(groupKey);
+
     // Called from a click, the defaults read the current selection. A state updater passes the values from its own update instead.
     const groupSelectionParams = (
         groupKey: string | undefined,
@@ -841,6 +852,7 @@ function SearchWriteActionsProvider({
         excludedTransactions,
         areAllMatchingItemsSelected,
         groupCount: groupKey ? lookups.getGroupCount(groupKey) : undefined,
+        isCollapsedSharedGroup: isCollapsedSharedGroup(groupKey, lookups),
     });
 
     const applyShiftRangeBatch = (batch: ShiftRangeBatch<SearchData[number]>) => {
@@ -1092,6 +1104,7 @@ function SearchWriteActionsProvider({
                             groupKey,
                             groupTransactions.map((transaction) => transaction.keyForList),
                             lookups.getSharedGroupKeys,
+                            isCollapsedSharedGroup(groupKey, lookups),
                         );
                         return recountGroupCoverage(deselection.selectedTransactions, deselection.touchedGroupKeys, lookups);
                     }
@@ -1125,12 +1138,13 @@ function SearchWriteActionsProvider({
                     return withoutStaleKeys;
                 }
                 const claimedGroupCountField = getClaimedGroupCountField(groupByCount);
+                const isCollapsedGroup = isCollapsedSharedGroup(groupKey, lookups);
                 const stampedTransactions = stampGroupCoverageFlags({
                     selectedTransactions: {
                         ...selectedTransactions,
                         ...Object.fromEntries(
                             selectableTransactions.map((transactionItem) =>
-                                buildHeaderCheckedEntry(transactionItem, item.keyForList, claimedGroupCountField, selectedTransactions[transactionItem.keyForList]),
+                                buildHeaderCheckedEntry(transactionItem, item.keyForList, claimedGroupCountField, selectedTransactions[transactionItem.keyForList], isCollapsedGroup),
                             ),
                         ),
                     },

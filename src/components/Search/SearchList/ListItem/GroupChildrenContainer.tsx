@@ -5,6 +5,8 @@ import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {canGroupsShareExpenses} from '@libs/SearchUIUtils';
+
 import React from 'react';
 import {View} from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -41,7 +43,12 @@ function GroupChildrenContainer({
     const hasBorder = !isFirstItem;
     const {isRendered, animatedStyle, onLayout} = useExpandCollapseAnimation(isExpanded, isExpanded && hasBorder, item.keyForList);
     const isContentVisible = isExpanded || isRendered;
-    const {isSelectAllChecked} = useGroupCheckboxState({groupKey: item.groupKeyForList, groupTransactions: item.transactions, groupCount: resolveGroupCount(item)});
+    const {isSelectAllChecked} = useGroupCheckboxState({
+        groupKey: item.groupKeyForList,
+        groupTransactions: item.transactions,
+        groupCount: resolveGroupCount(item),
+        isCollapsedSharedGroup: canGroupsShareExpenses(groupBy) && !isExpanded,
+    });
 
     // Only the rows this container holds decide its background, so a group still waiting for its first page is not painted as selected.
     const isSelected = !!item.isSelected || (item.transactions.length > 0 && isSelectAllChecked);

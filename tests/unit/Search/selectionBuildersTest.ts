@@ -107,6 +107,26 @@ describe('selectionBuilders', () => {
             expect(result.selectedTransactions.transaction1).toBeUndefined();
             expect(result.touchedGroupKeys.size).toBe(0);
         });
+
+        it('keeps an expense checked on its own in another group when a collapsed group still passes its cached rows', () => {
+            // Given an expense checked on its own under another group, with this group carrying its cached key while collapsed
+            const selection = buildSelection({
+                transaction1: {
+                    groupKey: otherGroupKey,
+                    isSelectedViaGroup: false,
+                },
+            });
+
+            // When the collapsed group is unchecked with its cached rows intact
+            const collapsedResult = deselectSharedGroup(selection, groupKey, ['transaction1'], noSharedGroups, true);
+
+            // Then the foreign individual check stays intact
+            expect(collapsedResult.selectedTransactions.transaction1).toEqual(expect.objectContaining({groupKey: otherGroupKey, isSelected: true, isSelectedViaGroup: false}));
+
+            // When the same group is expanded, its header counts that row so unchecking clears it
+            const expandedResult = deselectSharedGroup(selection, groupKey, ['transaction1'], noSharedGroups, false);
+            expect(expandedResult.selectedTransactions.transaction1).toBeUndefined();
+        });
     });
 
     describe('mapEmptyReportToSelectedEntry', () => {

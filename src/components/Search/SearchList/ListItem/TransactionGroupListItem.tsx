@@ -24,6 +24,7 @@ import isTransactionGroupListItemType from '@libs/isTransactionGroupListItemType
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {
+    canGroupsShareExpenses,
     getViolationsFromSearchData,
     isCashBackWithdrawalGroup,
     isTransactionApproverGroupListItemType,
@@ -162,6 +163,7 @@ function TransactionGroupListItemImpl({
         groupKey: groupItem.keyForList,
         groupTransactions: groupItem.transactions,
         groupCount: resolveGroupCount(groupItem),
+        isCollapsedSharedGroup: canGroupsShareExpenses(groupBy) && !isExpanded,
     });
 
     const transactionsWithoutPendingDelete = transactions.filter((transaction) => !isTransactionPendingDelete(transaction));

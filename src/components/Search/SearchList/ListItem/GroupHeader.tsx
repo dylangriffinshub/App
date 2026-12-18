@@ -24,7 +24,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import {queryHasViolationFilter} from '@libs/SearchQueryUtils';
-import {getColumnsToShow, getGroupColumnWidthFlags, getGroupTableScrollLayout, isCashBackWithdrawalGroup} from '@libs/SearchUIUtils';
+import {canGroupsShareExpenses, getColumnsToShow, getGroupColumnWidthFlags, getGroupTableScrollLayout, isCashBackWithdrawalGroup} from '@libs/SearchUIUtils';
 import {COPYABLE_ROW_DATA_SET} from '@libs/SelectionScraper';
 
 import variables from '@styles/variables';
@@ -172,6 +172,7 @@ function GroupHeader({
         groupKey: item.groupKeyForList,
         groupTransactions: groupItem.transactions,
         groupCount: resolveGroupCount(groupItem),
+        isCollapsedSharedGroup: canGroupsShareExpenses(groupBy) && !isExpanded,
     });
 
     const isItemSelected = isSelectAllChecked || item?.isSelected;
