@@ -26,7 +26,7 @@ import {
 } from '@libs/ReportUtils';
 import refreshSearchAfterReportAction from '@libs/SearchRefreshUtils';
 import showConfirmModalAfterMoreMenuDismiss from '@libs/showConfirmModalAfterMoreMenuDismiss';
-import {getSubmitBlockReason, showSubmitBlockModal} from '@libs/TransactionUtils';
+import {getSubmitBlockReason} from '@libs/TransactionUtils';
 
 import {cancelPayment, markReportPaymentReceived} from '@userActions/IOU/PayMoneyRequest';
 import {approveMoneyRequest, reopenReport, retractReport, submitReport, unapproveExpenseReport} from '@userActions/IOU/ReportWorkflow';
@@ -61,6 +61,7 @@ import {usePersonalDetail} from './usePersonalDetails';
 import useReportIsArchived from './useReportIsArchived';
 import useSearchShouldCalculateTotals from './useSearchShouldCalculateTotals';
 import useShouldReturnTripRooms from './useShouldReturnTripRooms';
+import useShowSubmitBlockModal from './useShowSubmitBlockModal';
 import useStrictPolicyRules from './useStrictPolicyRules';
 import useThemeStyles from './useThemeStyles';
 import useTransactionsAndViolationsForReport from './useTransactionsAndViolationsForReport';
@@ -213,6 +214,8 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
         shouldDeferForPopoverDismiss: true,
     });
 
+    const showSubmitBlockModal = useShowSubmitBlockModal(shouldShowMarkAsDoneCopy);
+
     const confirmApproveReportViolations = useConfirmApproveReportViolations({report: moneyRequestReport, policy, transactions, violationsCollection: violations});
 
     const approveExpenseReport = async (isFullApproval: boolean, skipAnimation = false, menuHidden?: Promise<void>) => {
@@ -323,7 +326,10 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
 
         const submitBlockReason = getSubmitBlockReason(transactions, !!isCardStatementReport);
         if (submitBlockReason) {
-            showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy);
+            showSubmitBlockModal(submitBlockReason, {
+                transactions,
+                reportID: moneyRequestReport.reportID,
+            });
             return;
         }
 

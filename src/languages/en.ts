@@ -2218,6 +2218,12 @@ const translations = {
             heldCorporateCardExpensesDescription: "You can't submit this report because its held company card expenses can't be moved off this card statement. Remove the hold to submit.",
             heldCorporateCardExpensesMarkAsDoneDescription:
                 "You can't mark this report as done because its held company card expenses can't be moved off this card statement. Remove the hold to continue.",
+            pendingCardBlocked: 'Wait for pending card transactions to post, then submit the report again.',
+            pendingCardBlockedDone: 'Wait for pending card transactions to post, then mark the report as done again.',
+            pendingCardBroken: 'Ask a workspace admin to fix the card connection so pending transactions can update before you resubmit.',
+            pendingCardBrokenDone: 'Ask a workspace admin to fix the card connection so pending transactions can update before you mark it as done again.',
+            pendingCardBrokenAdmin: (link: string) => `Fix the card connection in ${link} so pending transactions can update before you resubmit.`,
+            pendingCardBrokenAdminDone: (link: string) => `Fix the card connection in ${link} so pending transactions can update before you mark it as done again.`,
             reportsNotSubmittedTitle: 'Submit reports',
             reportsNotMarkedAsDoneTitle: 'Mark reports as done',
             reportsNotSubmittedDescription: "These reports couldn't be submitted. Check that expenses aren't held or pending, then try again.",

@@ -2059,6 +2059,12 @@ const translations: TranslationDeepObject<typeof en> = {
             heldCorporateCardExpensesDescription: '保留中の会社カード経費はこのカード明細から移動できないため、このレポートを送信できません。送信するには、保留を解除してください。',
             heldCorporateCardExpensesMarkAsDoneDescription:
                 '保留中の会社カード経費はこのカード明細から移動できないため、このレポートを完了にできません。続行するには、保留を解除してください。',
+            pendingCardBlocked: '保留中のカード取引が反映されるまで待ってから、レポートを再送信してください。',
+            pendingCardBlockedDone: '保留中のカード取引が反映されるまで待ってから、レポートを再度完了にしてください。',
+            pendingCardBroken: '再送信する前に保留中の取引を更新できるよう、ワークスペース管理者にカード接続の修正を依頼してください。',
+            pendingCardBrokenDone: '再度完了にする前に保留中の取引を更新できるよう、ワークスペース管理者にカード接続の修正を依頼してください。',
+            pendingCardBrokenAdmin: (link: string) => `再送信する前に保留中の取引を更新できるよう、${link}でカード接続を修正してください。`,
+            pendingCardBrokenAdminDone: (link: string) => `再度完了にする前に保留中の取引を更新できるよう、${link}でカード接続を修正してください。`,
             reportsNotSubmittedTitle: 'レポートを提出',
             reportsNotMarkedAsDoneTitle: 'レポートを完了にする',
             reportsNotSubmittedDescription: 'これらのレポートを送信できませんでした。経費が保留中または処理待ちになっていないことを確認してから、もう一度お試しください。',

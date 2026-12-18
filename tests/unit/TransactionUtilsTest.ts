@@ -27,7 +27,8 @@ import type {OnyxCollection} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
-import type {Card, Policy, Report, ReviewDuplicates, Transaction} from '../../src/types/onyx';
+import type {Card, CardFeeds, Policy, Report, ReviewDuplicates, Transaction} from '../../src/types/onyx';
+import type {CardFeedErrors} from '../../src/types/onyx/DerivedValues';
 import type {Routes, TransactionCustomUnit} from '../../src/types/onyx/Transaction';
 import type {TransactionViolation} from '../../src/types/onyx/TransactionViolation';
 
@@ -2085,6 +2086,235 @@ describe('TransactionUtils', () => {
             // Then only the statement report is blocked, because only there the held expense can't be moved off the report
             expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction, unheldTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT);
             expect(TransactionUtils.getSubmitBlockReason([heldCardTransaction, unheldTransaction], false)).toBeUndefined();
+        });
+
+        it('returns the pending corporate card reason only for a statement report with eligible expenses', () => {
+            // Given a pending corporate card expense alongside a posted expense
+            const pendingCorpTransaction = generateTransaction({
+                managedCard: true,
+                status: CONST.TRANSACTION.STATUS.PENDING,
+                comment: {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT},
+            });
+            const postedTransaction = generateTransaction({managedCard: false, status: CONST.TRANSACTION.STATUS.POSTED});
+
+            // When checking whether Submit is blocked on a statement report and on a regular report
+            // Then only the statement report is blocked
+            expect(TransactionUtils.getSubmitBlockReason([pendingCorpTransaction, postedTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CORPORATE_CARD_ON_STATEMENT);
+            expect(TransactionUtils.getSubmitBlockReason([pendingCorpTransaction, postedTransaction], false)).toBeUndefined();
+        });
+
+        it('keeps the all-pending dialog when every transaction is pending on a statement report', () => {
+            const pendingCorpTransaction = generateTransaction({
+                managedCard: true,
+                status: CONST.TRANSACTION.STATUS.PENDING,
+                comment: {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT},
+            });
+            const pendingPersonalTransaction = generateTransaction({
+                managedCard: true,
+                status: CONST.TRANSACTION.STATUS.PENDING,
+                comment: {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.ALLOW},
+            });
+
+            expect(TransactionUtils.getSubmitBlockReason([pendingCorpTransaction, pendingPersonalTransaction], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CARD);
+        });
+
+        it('does not block a statement report whose only pending card transaction has personal liability', () => {
+            const pendingPersonalTransaction = generateTransaction({
+                managedCard: true,
+                status: CONST.TRANSACTION.STATUS.PENDING,
+                comment: {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.ALLOW},
+            });
+            const postedTransaction = generateTransaction({managedCard: false, status: CONST.TRANSACTION.STATUS.POSTED});
+
+            expect(TransactionUtils.getSubmitBlockReason([pendingPersonalTransaction, postedTransaction], true)).toBeUndefined();
+        });
+
+        it('prioritizes held corporate card expenses over pending corporate card expenses on a statement report', () => {
+            const heldCorpTransaction = generateTransaction({managedCard: true, comment: holdComment});
+            const pendingCorpTransaction = generateTransaction({managedCard: true, status: CONST.TRANSACTION.STATUS.PENDING});
+            const postedTransaction = generateTransaction({managedCard: false, status: CONST.TRANSACTION.STATUS.POSTED});
+
+            expect(TransactionUtils.getSubmitBlockReason([heldCorpTransaction, pendingCorpTransaction, postedTransaction], true)).toBe(
+                CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT,
+            );
+        });
+    });
+
+    describe('hasPendingCorporateCardExpenses', () => {
+        it('returns true for pending managed card expenses with corporate or missing liability', () => {
+            const explicitCorporate = generateTransaction({
+                managedCard: true,
+                status: CONST.TRANSACTION.STATUS.PENDING,
+                comment: {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT},
+            });
+            const missingLiability = generateTransaction({
+                managedCard: true,
+                status: CONST.TRANSACTION.STATUS.PENDING,
+            });
+
+            expect(TransactionUtils.hasPendingCorporateCardExpenses([explicitCorporate])).toBe(true);
+            expect(TransactionUtils.hasPendingCorporateCardExpenses([missingLiability])).toBe(true);
+        });
+
+        it('returns false for personal liability, posted corporate card, or pending cash expenses', () => {
+            const personalPending = generateTransaction({
+                managedCard: true,
+                status: CONST.TRANSACTION.STATUS.PENDING,
+                comment: {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.ALLOW},
+            });
+            const corporatePosted = generateTransaction({
+                managedCard: true,
+                status: CONST.TRANSACTION.STATUS.POSTED,
+                comment: {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT},
+            });
+            const cashPending = generateTransaction({
+                managedCard: false,
+                status: CONST.TRANSACTION.STATUS.PENDING,
+            });
+
+            expect(TransactionUtils.hasPendingCorporateCardExpenses([personalPending, corporatePosted, cashPending])).toBe(false);
+        });
+    });
+
+    describe('getPendingCorporateCardBlockState', () => {
+        const domainID = 999;
+        const cardID = 4321;
+        const feedBank = CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE;
+        const affectedFeed = `${feedBank}#${domainID}` as const;
+        const pendingCorpTx = generateTransaction({
+            managedCard: true,
+            status: CONST.TRANSACTION.STATUS.PENDING,
+            cardID,
+            comment: {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT},
+        });
+        const brokenCard = createMock<Card>({cardID, bank: feedBank, fundID: String(domainID), lastScrapeResult: 438});
+        const emptyErrors = createMock<CardFeedErrors>({cardFeedErrors: {}, cardsWithBrokenFeedConnection: {}});
+        const brokenErrors = createMock<CardFeedErrors>({cardFeedErrors: {}, cardsWithBrokenFeedConnection: {[String(cardID)]: brokenCard}});
+        const linkedFeeds: OnyxCollection<CardFeeds> = {
+            [`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${domainID}`]: createMock<CardFeeds>({
+                settings: {companyCards: {[feedBank]: {linkedPolicyIDs: ['POL_B']}}},
+            }),
+        };
+
+        it('returns connected state when the card is not broken', () => {
+            expect(
+                TransactionUtils.getPendingCorporateCardBlockState({
+                    transactions: [pendingCorpTx],
+                    cardFeedErrors: emptyErrors,
+                    allCardFeeds: linkedFeeds,
+                    policies: {},
+                }),
+            ).toEqual({isCardDisconnected: false, canManageFeed: false, affectedFeed: undefined, companyCardsPolicyID: undefined});
+        });
+
+        it('resolves the linked workspace and allows card admins on Control policies to manage the feed', () => {
+            const policies: OnyxCollection<Policy> = {
+                [`${ONYXKEYS.COLLECTION.POLICY}POL_A`]: createMock<Policy>({
+                    id: 'POL_A',
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    policyAccountID: 111,
+                    areCompanyCardsEnabled: true,
+                    role: CONST.POLICY.ROLE.ADMIN,
+                }),
+                [`${ONYXKEYS.COLLECTION.POLICY}POL_B`]: createMock<Policy>({
+                    id: 'POL_B',
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    policyAccountID: 222,
+                    areCompanyCardsEnabled: true,
+                    role: CONST.POLICY.ROLE.CARD_ADMIN,
+                }),
+            };
+
+            expect(
+                TransactionUtils.getPendingCorporateCardBlockState({
+                    transactions: [pendingCorpTx],
+                    cardFeedErrors: brokenErrors,
+                    allCardFeeds: linkedFeeds,
+                    policies,
+                }),
+            ).toEqual({isCardDisconnected: true, canManageFeed: true, affectedFeed, companyCardsPolicyID: 'POL_B'});
+        });
+
+        it('blocks the link when the user can only administer an unrelated workspace, or the target workspace is archived/disabled', () => {
+            const unrelatedAdminPolicies: OnyxCollection<Policy> = {
+                [`${ONYXKEYS.COLLECTION.POLICY}POL_A`]: createMock<Policy>({
+                    id: 'POL_A',
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    policyAccountID: 111,
+                    areCompanyCardsEnabled: true,
+                    role: CONST.POLICY.ROLE.ADMIN,
+                }),
+                [`${ONYXKEYS.COLLECTION.POLICY}POL_B`]: createMock<Policy>({
+                    id: 'POL_B',
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    policyAccountID: 222,
+                    areCompanyCardsEnabled: true,
+                    role: CONST.POLICY.ROLE.USER,
+                }),
+            };
+            expect(
+                TransactionUtils.getPendingCorporateCardBlockState({
+                    transactions: [pendingCorpTx],
+                    cardFeedErrors: brokenErrors,
+                    allCardFeeds: linkedFeeds,
+                    policies: unrelatedAdminPolicies,
+                }),
+            ).toEqual({isCardDisconnected: true, canManageFeed: false, affectedFeed, companyCardsPolicyID: undefined});
+
+            const disabledPolicies: OnyxCollection<Policy> = {
+                [`${ONYXKEYS.COLLECTION.POLICY}POL_B`]: createMock<Policy>({
+                    id: 'POL_B',
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    policyAccountID: domainID,
+                    areCompanyCardsEnabled: false,
+                    role: CONST.POLICY.ROLE.ADMIN,
+                }),
+            };
+            expect(
+                TransactionUtils.getPendingCorporateCardBlockState({
+                    transactions: [pendingCorpTx],
+                    cardFeedErrors: brokenErrors,
+                    allCardFeeds: linkedFeeds,
+                    policies: disabledPolicies,
+                }).canManageFeed,
+            ).toBe(false);
+        });
+
+        it('does not link Expensify Cards and detects feed-level errors via statementCardID fallback', () => {
+            const brokenExpensifyCard = createMock<Card>({cardID, bank: CONST.EXPENSIFY_CARD.BANK, fundID: String(domainID), lastScrapeResult: 438});
+            expect(
+                TransactionUtils.getPendingCorporateCardBlockState({
+                    transactions: [pendingCorpTx],
+                    cardFeedErrors: createMock<CardFeedErrors>({cardFeedErrors: {}, cardsWithBrokenFeedConnection: {[String(cardID)]: brokenExpensifyCard}}),
+                    allCardFeeds: {},
+                    policies: {},
+                }),
+            ).toEqual({isCardDisconnected: true, canManageFeed: false, affectedFeed: undefined, companyCardsPolicyID: undefined});
+
+            const txWithoutCardID = generateTransaction({managedCard: true, status: CONST.TRANSACTION.STATUS.PENDING});
+            const feedLevelErrors = createMock<CardFeedErrors>({
+                cardFeedErrors: {[affectedFeed]: createMock<CardFeedErrors['all']>({isFeedConnectionBroken: true})},
+                cardsWithBrokenFeedConnection: {},
+            });
+            const policies: OnyxCollection<Policy> = {
+                [`${ONYXKEYS.COLLECTION.POLICY}POL_B`]: createMock<Policy>({
+                    id: 'POL_B',
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    policyAccountID: domainID,
+                    areCompanyCardsEnabled: true,
+                    role: CONST.POLICY.ROLE.ADMIN,
+                }),
+            };
+            expect(
+                TransactionUtils.getPendingCorporateCardBlockState({
+                    transactions: [txWithoutCardID],
+                    statementCardID: cardID,
+                    cardList: {[String(cardID)]: brokenCard},
+                    cardFeedErrors: feedLevelErrors,
+                    allCardFeeds: linkedFeeds,
+                    policies,
+                }),
+            ).toEqual({isCardDisconnected: true, canManageFeed: true, affectedFeed, companyCardsPolicyID: 'POL_B'});
         });
     });
 

@@ -7,7 +7,6 @@ import {usePaymentAnimationsContext} from '@components/PaymentAnimationsContext'
 import {ReportSubmitToPopoverAnchor, useOpenReportSubmitToPopover} from '@components/ReportSubmitToPopoverAnchor';
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 
-import useConfirmModal from '@hooks/useConfirmModal';
 import useConfirmSubmitReportViolations from '@hooks/useConfirmSubmitReportViolations';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -22,6 +21,7 @@ import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useSearchShouldCalculateTotals from '@hooks/useSearchShouldCalculateTotals';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
+import useShowSubmitBlockModal from '@hooks/useShowSubmitBlockModal';
 import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 
@@ -37,7 +37,7 @@ import {
     shouldBlockSubmitDueToStrictPolicyRules,
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
-import {getSubmitBlockReason, showSubmitBlockModal} from '@libs/TransactionUtils';
+import {getSubmitBlockReason} from '@libs/TransactionUtils';
 
 import {retractReport, setPreferredReportSubmissionMethod, submitReport} from '@userActions/IOU/ReportWorkflow';
 
@@ -134,7 +134,7 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
         shouldShowMarkAsDoneCopy,
     });
 
-    const {showConfirmModal} = useConfirmModal();
+    const showSubmitBlockModal = useShowSubmitBlockModal(shouldShowMarkAsDoneCopy);
 
     const isBlockSubmitDueToPreventSelfApproval = shouldBlockSubmitDueToPreventSelfApproval(moneyRequestReport, policy, rules, submitterPersonalDetails);
     const isBlockSubmitDueToStrictPolicyRules = shouldBlockSubmitDueToStrictPolicyRules(
@@ -175,7 +175,10 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
 
         const submitBlockReason = getSubmitBlockReason(transactions, !!isCardStatementReport);
         if (submitBlockReason) {
-            showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy);
+            showSubmitBlockModal(submitBlockReason, {
+                transactions,
+                reportID: moneyRequestReport.reportID,
+            });
             return;
         }
 

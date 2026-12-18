@@ -2036,6 +2036,15 @@ const translations: TranslationDeepObject<typeof en> = {
                 'No puedes enviar este informe porque sus gastos retenidos de tarjetas de empresa no se pueden sacar de este estado de cuenta de la tarjeta. Elimina la retención para enviarlo.',
             heldCorporateCardExpensesMarkAsDoneDescription:
                 'No puedes marcar este informe como listo porque sus gastos retenidos de tarjetas de empresa no se pueden sacar de este estado de cuenta de la tarjeta. Elimina la retención para continuar.',
+            pendingCardBlocked: 'Espera a que se publiquen las transacciones pendientes de la tarjeta y vuelve a enviar el informe.',
+            pendingCardBlockedDone: 'Espera a que se publiquen las transacciones pendientes de la tarjeta y vuelve a marcar el informe como listo.',
+            pendingCardBroken:
+                'Pide a un administrador del espacio de trabajo que corrija la conexión de la tarjeta para que las transacciones pendientes puedan actualizarse antes de volver a enviar.',
+            pendingCardBrokenDone:
+                'Pide a un administrador del espacio de trabajo que corrija la conexión de la tarjeta para que las transacciones pendientes puedan actualizarse antes de volver a marcarlo como listo.',
+            pendingCardBrokenAdmin: (link: string) => `Corrige la conexión de la tarjeta en ${link} para que las transacciones pendientes puedan actualizarse antes de volver a enviar.`,
+            pendingCardBrokenAdminDone: (link: string) =>
+                `Corrige la conexión de la tarjeta en ${link} para que las transacciones pendientes puedan actualizarse antes de volver a marcarlo como listo.`,
             reportsNotSubmittedTitle: 'Enviar informes',
             reportsNotMarkedAsDoneTitle: 'Marcar informes como listos',
             reportsNotSubmittedDescription: 'No se han podido enviar estos informes. Comprueba que no haya gastos retenidos o pendientes y vuelve a intentarlo.',

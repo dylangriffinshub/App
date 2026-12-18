@@ -6,7 +6,7 @@ import useOnyx from '@hooks/useOnyx';
 
 import {isSubmitPolicy} from '@libs/PolicyUtils';
 import {hasViolations, shouldBlockSubmitDueToPreventSelfApproval, shouldBlockSubmitDueToStrictPolicyRules} from '@libs/ReportUtils';
-import {getSubmitBlockReason, getTransactionViolations, showSubmitBlockModal} from '@libs/TransactionUtils';
+import {getSubmitBlockReason, getTransactionViolations} from '@libs/TransactionUtils';
 
 import {submitReport} from '@userActions/IOU/ReportWorkflow';
 
@@ -98,11 +98,16 @@ jest.mock('@libs/PolicyUtils', () => {
 
 // Fully mocked (no requireActual): loading the real TransactionUtils barrel pulls in platform-specific modules that
 // are unavailable in the jest environment, and the component only uses the functions listed here.
+const mockShowSubmitBlockModal = jest.fn();
+jest.mock('@hooks/useShowSubmitBlockModal', () => ({
+    __esModule: true,
+    default: () => mockShowSubmitBlockModal,
+}));
+
 jest.mock('@libs/TransactionUtils', () => ({
     __esModule: true,
     getTransactionViolations: jest.fn(),
     getSubmitBlockReason: jest.fn(() => undefined),
-    showSubmitBlockModal: jest.fn(),
     // Same first-match indexing as the real helper, so the violations filter sees the transactions the test supplies
     getTransactionsByID: jest.fn((transactions: Transaction[]) => {
         const transactionsByID = new Map<string, Transaction>();
@@ -190,7 +195,6 @@ const mockedUseOnyx = jest.mocked(useOnyx);
 const mockedSubmitReport = jest.mocked(submitReport);
 const mockedIsSubmitPolicy = jest.mocked(isSubmitPolicy);
 const mockedGetSubmitBlockReason = jest.mocked(getSubmitBlockReason);
-const mockedShowSubmitBlockModal = jest.mocked(showSubmitBlockModal);
 const mockedHasViolations = jest.mocked(hasViolations);
 const mockedGetTransactionViolations = jest.mocked(getTransactionViolations);
 const mockedShouldBlockSubmitDueToStrictPolicyRules = jest.mocked(shouldBlockSubmitDueToStrictPolicyRules);
@@ -300,7 +304,10 @@ describe('SubmitActionButton', () => {
         });
 
         // Then the modal for that reason shows, instead of a submission the backend rejects
-        expect(mockedShowSubmitBlockModal).toHaveBeenCalledWith(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD, expect.any(Function), expect.any(Function), false);
+        expect(mockShowSubmitBlockModal).toHaveBeenCalledWith(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD, {
+            transactions: [],
+            reportID: TEST_IOU_REPORT_ID,
+        });
         expect(mockedSubmitReport).not.toHaveBeenCalled();
     });
 
@@ -339,7 +346,7 @@ describe('SubmitActionButton', () => {
 
         // Then the block check treats it as a regular report and the report submits
         expect(mockedGetSubmitBlockReason).toHaveBeenCalledWith(expect.any(Array), false);
-        expect(mockedShowSubmitBlockModal).not.toHaveBeenCalled();
+        expect(mockShowSubmitBlockModal).not.toHaveBeenCalled();
         expect(mockedSubmitReport).toHaveBeenCalled();
     });
 

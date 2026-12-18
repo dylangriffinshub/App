@@ -7,7 +7,8 @@ import type {TransactionWithOptionalSearchFields} from '@components/TransactionI
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import {convertAttendeesToArray, normalizeAttendees} from '@libs/AttendeeUtils';
-import {isTravelCardTransaction} from '@libs/CardUtils';
+import {getAssignedCardFeedAccess} from '@libs/CardFeedUtils';
+import {getCompanyCardFeedWithDomainIDForCard, isTravelCardTransaction} from '@libs/CardUtils';
 import type {MachineDateFormat} from '@libs/DateUtils';
 import DateUtils from '@libs/DateUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
@@ -17,6 +18,7 @@ import {
     canSubmitPerDiemExpenseFromWorkspace,
     getCommaSeparatedTagNameWithSanitizedColons,
     getPerDiemCustomUnit,
+    isArchivedPolicy,
     isAttendeeTrackingEnabled as isAttendeeTrackingEnabledForPolicy,
     isTimeTrackingEnabled,
 } from '@libs/PolicyUtils';
@@ -28,7 +30,20 @@ import type {IOURequestType, IOUType} from '@src/CONST';
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Card, CardList, OnyxInputOrEntry, PersonalDetails, Policy, RecentWaypoint, Report, Transaction, TransactionViolations} from '@src/types/onyx';
+import type {
+    Card,
+    CardFeeds,
+    CardList,
+    CompanyCardFeedWithDomainID,
+    OnyxInputOrEntry,
+    PersonalDetails,
+    Policy,
+    RecentWaypoint,
+    Report,
+    Transaction,
+    TransactionViolations,
+} from '@src/types/onyx';
+import type {CardFeedErrors} from '@src/types/onyx/DerivedValues';
 import type {Attendee} from '@src/types/onyx/IOU';
 import type {Errors, PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {Comment, Waypoint, WaypointCollection} from '@src/types/onyx/Transaction';
@@ -984,14 +999,118 @@ function getSupersededPendingCardTransactionIDs(transactions: Array<OnyxEntry<Tr
 }
 
 /**
+ * Whether a managed card expense has corporate liability. Auth treats a managed card expense without a stored
+ * liability as corporate, so only an explicit personal liability is excluded.
+ */
+function isCorporateLiabilityCardTransaction(transaction: OnyxEntry<Transaction>): boolean {
+    return isManagedCardTransaction(transaction) && transaction?.comment?.liabilityType !== CONST.TRANSACTION.LIABILITY_TYPE.ALLOW;
+}
+
+/**
  * Check if any held expense is a corporate card expense. Submitting a report moves its held expenses to a new report,
  * but corporate card expenses can't leave a card statement report, so the backend rejects that submission.
- * Auth treats a managed card expense without a stored liability as corporate, so only an explicit personal liability is excluded.
  */
 function hasHeldCorporateCardExpenses(transactions: Array<OnyxEntry<Transaction>>): boolean {
-    return transactions.some(
-        (transaction) => isOnHold(transaction) && isManagedCardTransaction(transaction) && transaction?.comment?.liabilityType !== CONST.TRANSACTION.LIABILITY_TYPE.ALLOW,
-    );
+    return transactions.some((transaction) => isOnHold(transaction) && isCorporateLiabilityCardTransaction(transaction));
+}
+
+/**
+ * Check if any pending expense is a corporate-liability card expense. On an automatic statement report, pending
+ * corporate-liability card expenses can't move off the statement to a new draft report.
+ */
+function hasPendingCorporateCardExpenses(transactions: Array<OnyxEntry<Transaction>>): boolean {
+    return transactions.some((transaction) => isPending(transaction) && isCorporateLiabilityCardTransaction(transaction));
+}
+
+type PendingCorporateCardBlockContext = {
+    transactions: Transaction[];
+    reportID?: string;
+    statementCardID?: string | number;
+};
+
+type PendingCorporateCardBlockState = {
+    isCardDisconnected: boolean;
+    canManageFeed: boolean;
+    affectedFeed: CompanyCardFeedWithDomainID | undefined;
+    companyCardsPolicyID: string | undefined;
+};
+
+type GetPendingCorporateCardBlockStateParams = {
+    transactions: Array<OnyxEntry<Transaction>>;
+    cardFeedErrors: OnyxEntry<CardFeedErrors>;
+    statementCardID?: string | number;
+    cardList?: OnyxEntry<CardList>;
+    allCardFeeds: OnyxCollection<CardFeeds>;
+    policies: OnyxCollection<Policy>;
+    currentUserLogin?: string;
+};
+
+/**
+ * Resolve whether a pending corporate-liability card expense on a statement report is blocked by a disconnected card
+ * connection, which feed is affected, and which workspace's Company cards page (if any) the current user can manage
+ * it on via `getAssignedCardFeedAccess`.
+ */
+function getPendingCorporateCardBlockState({
+    transactions,
+    cardFeedErrors,
+    statementCardID,
+    cardList,
+    allCardFeeds,
+    policies,
+    currentUserLogin,
+}: GetPendingCorporateCardBlockStateParams): PendingCorporateCardBlockState {
+    const candidateCardIDs = new Set<string>();
+    for (const transaction of transactions) {
+        if (transaction && isPending(transaction) && isCorporateLiabilityCardTransaction(transaction) && transaction.cardID) {
+            const cardID = String(transaction.cardID);
+            if (cardID !== '0') {
+                candidateCardIDs.add(cardID);
+            }
+        }
+    }
+    if (statementCardID !== undefined && statementCardID !== '') {
+        const cardID = String(statementCardID);
+        if (cardID !== '0') {
+            candidateCardIDs.add(cardID);
+        }
+    }
+
+    let brokenCard: Card | undefined;
+    for (const cardID of candidateCardIDs) {
+        const matchingBrokenCard = cardFeedErrors?.cardsWithBrokenFeedConnection?.[cardID];
+        if (matchingBrokenCard) {
+            brokenCard = matchingBrokenCard;
+            break;
+        }
+    }
+
+    if (!brokenCard && cardList) {
+        for (const cardID of candidateCardIDs) {
+            const card = cardList[cardID];
+            const feedKey = card ? getCompanyCardFeedWithDomainIDForCard(card) : undefined;
+            if (feedKey && cardFeedErrors?.cardFeedErrors?.[feedKey]?.isFeedConnectionBroken) {
+                brokenCard = card;
+                break;
+            }
+        }
+    }
+
+    if (!brokenCard) {
+        return {isCardDisconnected: false, canManageFeed: false, affectedFeed: undefined, companyCardsPolicyID: undefined};
+    }
+
+    const affectedFeed = getCompanyCardFeedWithDomainIDForCard(brokenCard);
+    const feedAccess = getAssignedCardFeedAccess(brokenCard, allCardFeeds, policies, currentUserLogin);
+    const targetPolicyID = feedAccess.policyID;
+    const targetPolicy = targetPolicyID ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID.toUpperCase()}`] : undefined;
+    const canManageFeed = !!affectedFeed && !!targetPolicyID && !!targetPolicy?.areCompanyCardsEnabled && !isArchivedPolicy(targetPolicy) && feedAccess.isAdmin;
+
+    return {
+        isCardDisconnected: true,
+        canManageFeed,
+        affectedFeed,
+        companyCardsPolicyID: canManageFeed ? targetPolicyID : undefined,
+    };
 }
 
 type SubmitBlockReason = ValueOf<typeof CONST.REPORT.SUBMIT_BLOCK_REASON>;
@@ -1010,6 +1129,9 @@ function getSubmitBlockReason(transactions: Transaction[], isCardStatementReport
     if (isCardStatementReport && hasHeldCorporateCardExpenses(transactions)) {
         return CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT;
     }
+    if (isCardStatementReport && hasPendingCorporateCardExpenses(transactions)) {
+        return CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CORPORATE_CARD_ON_STATEMENT;
+    }
     return undefined;
 }
 
@@ -1025,6 +1147,10 @@ const SUBMIT_BLOCK_PROMPTS = {
     [CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT]: {
         submit: 'iou.error.heldCorporateCardExpensesDescription',
         markAsDone: 'iou.error.heldCorporateCardExpensesMarkAsDoneDescription',
+    },
+    [CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CORPORATE_CARD_ON_STATEMENT]: {
+        submit: 'iou.error.pendingCardBlocked',
+        markAsDone: 'iou.error.pendingCardBlockedDone',
     },
 } as const satisfies Record<SubmitBlockReason, {submit: TranslationPaths; markAsDone: TranslationPaths}>;
 
@@ -1703,6 +1829,8 @@ export {
     hasOnlyPendingCardTransactions,
     getSupersededPendingCardTransactionIDs,
     hasHeldCorporateCardExpenses,
+    hasPendingCorporateCardExpenses,
+    getPendingCorporateCardBlockState,
     getSubmitBlockReason,
     showSubmitBlockModal,
     isOnHold,
@@ -1814,4 +1942,4 @@ export {
     isTransactionOwner,
 };
 
-export type {ManuallyEnteredScanFields, SubmitBlockReason};
+export type {ManuallyEnteredScanFields, PendingCorporateCardBlockContext, PendingCorporateCardBlockState, SubmitBlockReason};

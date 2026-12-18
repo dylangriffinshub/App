@@ -2077,6 +2077,14 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Je kunt dit rapport niet indienen omdat de gepauzeerde bedrijfskaartuitgaven niet van dit kaartafschrift kunnen worden verplaatst. Verwijder de pauzering om het in te dienen.',
             heldCorporateCardExpensesMarkAsDoneDescription:
                 'Je kunt dit rapport niet markeren als voltooid omdat de gepauzeerde bedrijfskaartuitgaven niet van dit kaartafschrift kunnen worden verplaatst. Verwijder de pauzering om door te gaan.',
+            pendingCardBlocked: 'Wacht tot kaarttransacties in behandeling zijn verwerkt en dien het rapport daarna opnieuw in.',
+            pendingCardBlockedDone: 'Wacht tot kaarttransacties in behandeling zijn verwerkt en markeer het rapport daarna opnieuw als voltooid.',
+            pendingCardBroken: 'Vraag een werkruimtebeheerder om de kaartkoppeling te herstellen zodat transacties in behandeling kunnen worden bijgewerkt voordat je opnieuw indient.',
+            pendingCardBrokenDone:
+                'Vraag een werkruimtebeheerder om de kaartkoppeling te herstellen zodat transacties in behandeling kunnen worden bijgewerkt voordat je het opnieuw als voltooid markeert.',
+            pendingCardBrokenAdmin: (link: string) => `Herstel de kaartkoppeling in ${link} zodat transacties in behandeling kunnen worden bijgewerkt voordat je opnieuw indient.`,
+            pendingCardBrokenAdminDone: (link: string) =>
+                `Herstel de kaartkoppeling in ${link} zodat transacties in behandeling kunnen worden bijgewerkt voordat je het opnieuw als voltooid markeert.`,
             reportsNotSubmittedTitle: 'Rapporten indienen',
             reportsNotMarkedAsDoneTitle: 'Rapporten markeren als voltooid',
             reportsNotSubmittedDescription: 'Deze rapporten konden niet worden ingediend. Controleer of er geen onkosten vastgehouden of in behandeling zijn en probeer het dan opnieuw.',

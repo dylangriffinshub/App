@@ -11,12 +11,10 @@ import {useSearchQueryContext, useSearchResultsContext} from '@components/Search
 import type {SearchListItem, TransactionListItemProps, TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import useLiveRowCapabilities from '@components/Search/SearchList/ListItem/useLiveRowCapabilities';
 
-import useConfirmModal from '@hooks/useConfirmModal';
 import useConfirmSubmitViolations from '@hooks/useConfirmSubmitViolations';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDistanceRateOriginalPolicy from '@hooks/useDistanceRateOriginalPolicy';
-import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {useReportPaymentContext} from '@hooks/usePaymentContext';
@@ -25,6 +23,7 @@ import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSearchActionPress from '@hooks/useSearchActionPress';
+import useShowSubmitBlockModal from '@hooks/useShowSubmitBlockModal';
 
 import {handleActionButtonPress as handleActionButtonPressUtil} from '@libs/actions/Search';
 import {syncMissingAttendeesViolation} from '@libs/AttendeeUtils';
@@ -40,7 +39,6 @@ import {
     mergeProhibitedViolations,
     shouldShowAttendees,
     shouldShowViolation,
-    showSubmitBlockModal,
 } from '@libs/TransactionUtils';
 import {syncCustomUnitOutOfPolicyViolation} from '@libs/Violations/ViolationsUtils';
 
@@ -236,9 +234,8 @@ function TransactionListItemInner({
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
-    const {translate} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
-    const {showConfirmModal} = useConfirmModal();
+    const onSubmitBlock = useShowSubmitBlockModal(shouldShowMarkAsDoneCopy);
     const openReportSubmitToPopover = useOpenReportSubmitToPopover();
     const {shouldDisableSearchSubmitPress} = useSearchSubmitPopoverGuard();
     const beginSearchActionPress = useSearchActionPress();
@@ -271,7 +268,7 @@ function TransactionListItemInner({
             ownerBillingGracePeriodEnd,
             onUndelete: () => onUndelete?.(transactionItem),
             openReportSubmitToPopover,
-            onSubmitBlock: (submitBlockReason) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy),
+            onSubmitBlock,
             confirmSubmitReportViolations,
             // Transaction rows cannot approve reports; do not initialize a report approval hook for each row.
             confirmApproveReportViolations: () => undefined,

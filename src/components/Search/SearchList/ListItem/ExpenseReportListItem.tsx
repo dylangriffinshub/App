@@ -14,7 +14,6 @@ import ListItemComposed from '@components/SelectionList/ListItemComposed';
 import Text from '@components/Text';
 
 import useConfirmApproveReportViolations from '@hooks/useConfirmApproveReportViolations';
-import useConfirmModal from '@hooks/useConfirmModal';
 import useConfirmSubmitViolations from '@hooks/useConfirmSubmitViolations';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -29,6 +28,7 @@ import {useAllPersonalDetailsWithoutSnapshots} from '@hooks/usePersonalDetails';
 import useReportApprovalWarningData from '@hooks/useReportApprovalWarningData';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSearchActionPress from '@hooks/useSearchActionPress';
+import useShowSubmitBlockModal from '@hooks/useShowSubmitBlockModal';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -40,7 +40,7 @@ import {isAttendeeTrackingEnabled} from '@libs/PolicyUtils';
 import {isInvoiceReport, isOpenExpenseReport, isProcessingReport, isReportPendingDelete, shouldShowMarkAsDone} from '@libs/ReportUtils';
 import {hasVisibleViolations, isTransactionReportGroupListItemType} from '@libs/SearchUIUtils';
 import shouldBreakAccessibilityGrouping from '@libs/shouldBreakAccessibilityGrouping';
-import {getAttendees, isViolationDismissed, shouldShowViolation, showSubmitBlockModal} from '@libs/TransactionUtils';
+import {getAttendees, isViolationDismissed, shouldShowViolation} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -227,7 +227,7 @@ function ExpenseReportListItemInner({
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
-    const {showConfirmModal} = useConfirmModal();
+    const onSubmitBlock = useShowSubmitBlockModal(shouldShowMarkAsDoneCopy);
     const openReportSubmitToPopover = useOpenReportSubmitToPopover();
     const {shouldDisableSearchSubmitPress} = useSearchSubmitPopoverGuard();
     const beginSearchActionPress = useSearchActionPress();
@@ -302,7 +302,7 @@ function ExpenseReportListItemInner({
             confirmApproveReportViolations,
             ownerBillingGracePeriodEnd,
             openReportSubmitToPopover,
-            onSubmitBlock: (submitBlockReason) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy),
+            onSubmitBlock,
             mergedReportTransactions,
             currentUserAccountID,
             currentUserLogin,

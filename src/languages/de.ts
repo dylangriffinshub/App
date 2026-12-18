@@ -2087,6 +2087,15 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Sie können diesen Bericht nicht einreichen, da seine angehaltenen Firmenkartenausgaben nicht aus dieser Kartenabrechnung entfernt werden können. Entfernen Sie die Sperre, um ihn einzureichen.',
             heldCorporateCardExpensesMarkAsDoneDescription:
                 'Sie können diesen Bericht nicht als erledigt markieren, da seine angehaltenen Firmenkartenausgaben nicht aus dieser Kartenabrechnung entfernt werden können. Entfernen Sie die Sperre, um fortzufahren.',
+            pendingCardBlocked: 'Warten Sie, bis ausstehende Kartentransaktionen gebucht sind, und reichen Sie den Bericht dann erneut ein.',
+            pendingCardBlockedDone: 'Warten Sie, bis ausstehende Kartentransaktionen gebucht sind, und markieren Sie den Bericht dann erneut als erledigt.',
+            pendingCardBroken:
+                'Bitten Sie einen Workspace-Administrator, die Kartenverbindung zu reparieren, damit ausstehende Transaktionen aktualisiert werden können, bevor Sie erneut einreichen.',
+            pendingCardBrokenDone:
+                'Bitten Sie einen Workspace-Administrator, die Kartenverbindung zu reparieren, damit ausstehende Transaktionen aktualisiert werden können, bevor Sie ihn erneut als erledigt markieren.',
+            pendingCardBrokenAdmin: (link: string) => `Beheben Sie die Kartenverbindung in ${link}, damit ausstehende Transaktionen aktualisiert werden können, bevor Sie erneut einreichen.`,
+            pendingCardBrokenAdminDone: (link: string) =>
+                `Beheben Sie die Kartenverbindung in ${link}, damit ausstehende Transaktionen aktualisiert werden können, bevor Sie ihn erneut als erledigt markieren.`,
             reportsNotSubmittedTitle: 'Berichte einreichen',
             reportsNotMarkedAsDoneTitle: 'Berichte als erledigt markieren',
             reportsNotSubmittedDescription:

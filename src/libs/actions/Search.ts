@@ -96,7 +96,7 @@ import {
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {cancelSpan, endSpan, startSpan} from '@libs/telemetry/activeSpans';
 import {getSubmitBlockReason} from '@libs/TransactionUtils';
-import type {SubmitBlockReason} from '@libs/TransactionUtils';
+import type {PendingCorporateCardBlockContext, SubmitBlockReason} from '@libs/TransactionUtils';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
@@ -307,7 +307,7 @@ type HandleActionButtonPressParams = {
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
     amountOwed: OnyxEntry<number>;
     onUndelete?: () => void | Promise<void>;
-    onSubmitBlock?: (submitBlockReason: SubmitBlockReason) => void;
+    onSubmitBlock?: (submitBlockReason: SubmitBlockReason, context?: PendingCorporateCardBlockContext) => void;
     /** The report's transactions with live Onyx entries over the Search snapshot ones, so the SUBMIT block check sees current holds. Defaults to the item's transactions. */
     mergedReportTransactions?: Transaction[];
     /** Confirms any unacknowledged report violations before proceeding with the SUBMIT action. */
@@ -486,12 +486,15 @@ function handleActionButtonPress({
                 Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(snapshotReport.policyID));
                 return;
             }
-            const submitBlockReason = getSubmitBlockReason(
-                mergedReportTransactions ?? allReportTransactions,
-                isCardStatementReportSelector(searchData?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${snapshotReport.reportID}`]),
-            );
+            const reportTransactionsForBlockCheck = mergedReportTransactions ?? allReportTransactions;
+            const reportNameValuePairs = searchData?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${snapshotReport.reportID}`];
+            const submitBlockReason = getSubmitBlockReason(reportTransactionsForBlockCheck, isCardStatementReportSelector(reportNameValuePairs));
             if (submitBlockReason) {
-                onSubmitBlock?.(submitBlockReason);
+                onSubmitBlock?.(submitBlockReason, {
+                    transactions: reportTransactionsForBlockCheck,
+                    reportID: snapshotReport.reportID,
+                    statementCardID: reportNameValuePairs?.expensify_statementCardID,
+                });
                 return;
             }
             const policyForSubmit = policy ?? snapshotPolicy;

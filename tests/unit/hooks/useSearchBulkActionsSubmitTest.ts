@@ -416,6 +416,33 @@ describe('useSearchBulkActions - bulk submit with blocked reports', () => {
         expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: `${CONST.DOT_SEPARATOR} Report A & travel`}));
     });
 
+    it('skips a card statement report with a pending corporate card expense alongside an eligible expense', async () => {
+        // Given a card statement report with one pending corporate card expense and one posted expense, plus a regular report
+        mockSelectedReports = [makeSelectedReport(REPORT_A_ID), makeSelectedReport(REPORT_B_ID)];
+        mockCurrentSearchResults = {
+            search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT},
+            // eslint-disable-next-line @typescript-eslint/naming-convention -- The backend names this name value pair
+            data: {...mockCurrentSearchResults?.data, [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${REPORT_A_ID}`]: {expensify_statementCardID: 4321}},
+        };
+        await mergeTransaction('txPendingCard', REPORT_A_ID, {
+            managedCard: true,
+            status: CONST.TRANSACTION.STATUS.PENDING,
+            comment: {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT},
+        });
+        await mergeTransaction('txPosted', REPORT_A_ID, {managedCard: false, status: CONST.TRANSACTION.STATUS.POSTED});
+        await mergeTransaction('txNormal', REPORT_B_ID);
+
+        // When the user bulk submits both reports
+        await triggerBulkSubmit();
+
+        // Then only the regular report submits, and the statement report is listed as skipped
+        await waitFor(() => {
+            expect(mockSubmitMoneyRequestOnSearch).toHaveBeenCalledTimes(1);
+        });
+        expect(mockSubmitMoneyRequestOnSearch).toHaveBeenCalledWith(expect.objectContaining({reportList: [expect.objectContaining({reportID: REPORT_B_ID})]}));
+        expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: `${CONST.DOT_SEPARATOR} Report A & travel`}));
+    });
+
     it('lists every skipped report when the selection mixes held-only and pending-only reports', async () => {
         mockSelectedReports = [makeSelectedReport(REPORT_A_ID), makeSelectedReport(REPORT_B_ID), makeSelectedReport(REPORT_C_ID)];
         await mergeTransaction('txHeld', REPORT_A_ID, {comment: {hold: 'holdReportAction1'}});

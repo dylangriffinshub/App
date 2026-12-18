@@ -14,11 +14,9 @@ import {useRowSelection} from '@components/Search/SearchSelectionProvider';
 import TableCheckbox from '@components/Table/TableCheckbox';
 
 import useConfirmApproveReportViolations from '@hooks/useConfirmApproveReportViolations';
-import useConfirmModal from '@hooks/useConfirmModal';
 import useConfirmSubmitReportViolations from '@hooks/useConfirmSubmitReportViolations';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
-import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {useReportPaymentContext} from '@hooks/usePaymentContext';
@@ -27,6 +25,7 @@ import {useAllPersonalDetailsWithoutSnapshots} from '@hooks/usePersonalDetails';
 import useReportApprovalWarningData from '@hooks/useReportApprovalWarningData';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSearchActionPress from '@hooks/useSearchActionPress';
+import useShowSubmitBlockModal from '@hooks/useShowSubmitBlockModal';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -34,7 +33,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import {shouldShowMarkAsDone} from '@libs/ReportUtils';
-import {showSubmitBlockModal} from '@libs/TransactionUtils';
 
 import {handleActionButtonPress} from '@userActions/Search';
 
@@ -329,9 +327,8 @@ function ReportListItemHeaderInner({
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
-    const {translate} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
-    const {showConfirmModal} = useConfirmModal();
+    const onSubmitBlock = useShowSubmitBlockModal(shouldShowMarkAsDoneCopy);
     const {isSelected} = useRowSelection(reportItem.keyForList);
     const avatarBorderColor =
         StyleUtils.getItemBackgroundColorStyle(isSelected, !!isFocused || !!isHovered, !!isDisabled, theme.activeComponentBG, theme.hoverComponentBG)?.backgroundColor ?? theme.highlightBG;
@@ -369,7 +366,7 @@ function ReportListItemHeaderInner({
             confirmSubmitReportViolations,
             confirmApproveReportViolations,
             openReportSubmitToPopover,
-            onSubmitBlock: (submitBlockReason) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy),
+            onSubmitBlock,
             mergedReportTransactions,
             currentUserAccountID,
             currentUserLogin,

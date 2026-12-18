@@ -2091,6 +2091,16 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Vous ne pouvez pas soumettre cette note de frais, car ses dépenses de cartes d’entreprise en attente ne peuvent pas être retirées de ce relevé de carte. Supprimez le blocage pour soumettre.',
             heldCorporateCardExpensesMarkAsDoneDescription:
                 'Vous ne pouvez pas marquer cette note de frais comme terminée, car ses dépenses de cartes d’entreprise en attente ne peuvent pas être retirées de ce relevé de carte. Supprimez le blocage pour continuer.',
+            pendingCardBlocked: 'Attendez que les transactions par carte en attente soient comptabilisées, puis soumettez à nouveau la note de frais.',
+            pendingCardBlockedDone: 'Attendez que les transactions par carte en attente soient comptabilisées, puis marquez à nouveau la note de frais comme terminée.',
+            pendingCardBroken:
+                'Demandez à un administrateur de l’espace de travail de réparer la connexion de la carte afin que les transactions en attente puissent se mettre à jour avant de soumettre à nouveau.',
+            pendingCardBrokenDone:
+                'Demandez à un administrateur de l’espace de travail de réparer la connexion de la carte afin que les transactions en attente puissent se mettre à jour avant de la marquer à nouveau comme terminée.',
+            pendingCardBrokenAdmin: (link: string) =>
+                `Réparez la connexion de la carte dans ${link} afin que les transactions en attente puissent se mettre à jour avant de soumettre à nouveau.`,
+            pendingCardBrokenAdminDone: (link: string) =>
+                `Réparez la connexion de la carte dans ${link} afin que les transactions en attente puissent se mettre à jour avant de la marquer à nouveau comme terminée.`,
             reportsNotSubmittedTitle: 'Soumettre des notes de frais',
             reportsNotMarkedAsDoneTitle: 'Marquer les notes de frais comme terminées',
             reportsNotSubmittedDescription: "Ces notes de frais n'ont pas pu être soumises. Vérifiez qu'aucune dépense n'est en attente ou en suspens, puis réessayez.",

@@ -556,6 +556,76 @@ describe('handleActionButtonPress', () => {
         expect(onSubmitBlock).not.toHaveBeenCalled();
         expect(confirmSubmitReportViolations).toHaveBeenCalledTimes(1);
     });
+
+    test('Should pass pending corporate card context to onSubmitBlock for a statement report', () => {
+        // Given a card statement report with one pending corporate card expense and one posted expense
+        const statementReportID = snapshotReport.reportID;
+        const pendingCardTransaction = {
+            ...mockReportItemWithHold.transactions[0],
+            transactionID: 'tx_pending_corp',
+            managedCard: true,
+            status: CONST.TRANSACTION.STATUS.PENDING,
+            cardID: 4321,
+            comment: {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT},
+        };
+        const postedTransaction = {
+            ...mockReportItemWithHold.transactions[0],
+            transactionID: 'tx_posted',
+            managedCard: false,
+            status: CONST.TRANSACTION.STATUS.POSTED,
+            comment: {comment: ''},
+        };
+        const statementTransactions = [pendingCardTransaction, postedTransaction];
+        const submitItem = {...mockReportItemWithHold, action: CONST.SEARCH.ACTION_TYPES.SUBMIT, transactions: statementTransactions};
+        const onSubmitBlock = jest.fn();
+        const confirmSubmitReportViolations = jest.fn();
+        const reportNVPKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${statementReportID}` satisfies keyof SearchResults['data'];
+        const searchData: SearchResults['data'] = {};
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth names this NVP expensify_statementCardID
+        searchData[reportNVPKey] = {expensify_statementCardID: 4321};
+
+        // When Submit is pressed
+        handleActionButtonPress({
+            isWiseReimbursementsBetaEnabled: false,
+            isASAPSubmitBetaEnabled: false,
+            hash: searchHash,
+            item: submitItem,
+            goToItem: jest.fn(),
+            policyID: snapshotReport.policyID,
+            snapshotReport,
+            snapshotPolicy,
+            submitterLogin: undefined,
+            lastPaymentMethod: mockLastPaymentMethod,
+            personalPolicyID: undefined,
+            ownerBillingGracePeriodEnd: undefined,
+            amountOwed: undefined,
+            userBillingGracePeriodEnds: undefined,
+            policy: snapshotPolicy,
+            chatReportActions: undefined,
+            currentUserAccountID: 1206,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            allViolations: undefined,
+            rules: undefined,
+            personalDetailsByLogins: {},
+            conciergeChat: undefined,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            bankAccountList: undefined,
+            searchData,
+            onSubmitBlock,
+            mergedReportTransactions: statementTransactions,
+            confirmSubmitReportViolations,
+            confirmApproveReportViolations: jest.fn(),
+        });
+
+        // Then Submit is blocked with the statement context so the modal can inspect the card connection
+        expect(onSubmitBlock).toHaveBeenCalledWith(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CORPORATE_CARD_ON_STATEMENT, {
+            transactions: statementTransactions,
+            reportID: statementReportID,
+            statementCardID: 4321,
+        });
+        expect(confirmSubmitReportViolations).not.toHaveBeenCalled();
+    });
 });
 
 describe('handleBulkPayItemSelected', () => {

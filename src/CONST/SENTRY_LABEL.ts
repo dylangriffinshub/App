@@ -3402,6 +3402,7 @@ const SENTRY_LABEL = {
         DISMISS_BUTTON: 'ConfirmContent-DismissButton',
         CONFIRM_BUTTON: 'ConfirmContent-ConfirmButton',
         CANCEL_BUTTON: 'ConfirmContent-CancelButton',
+        PENDING_CORPORATE_CARD_COMPANY_CARDS_LINK: 'ConfirmContent-PendingCorporateCardCompanyCardsLink',
     },
     DECISION_MODAL: {
         FIRST_OPTION: 'DecisionModal-FirstOption',

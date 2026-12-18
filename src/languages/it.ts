@@ -2076,6 +2076,15 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Non puoi inviare questo report perché le sue spese con carte aziendali in sospeso non possono essere spostate fuori da questo estratto conto della carta. Rimuovi il blocco per inviarlo.',
             heldCorporateCardExpensesMarkAsDoneDescription:
                 'Non puoi segnare questo report come completato perché le sue spese con carte aziendali in sospeso non possono essere spostate fuori da questo estratto conto della carta. Rimuovi il blocco per continuare.',
+            pendingCardBlocked: 'Attendi la registrazione delle transazioni con carta in sospeso, poi invia nuovamente il report.',
+            pendingCardBlockedDone: 'Attendi la registrazione delle transazioni con carta in sospeso, poi segna nuovamente il report come completato.',
+            pendingCardBroken:
+                'Chiedi a un amministratore dello spazio di lavoro di correggere la connessione della carta così le transazioni in sospeso possono aggiornarsi prima di inviare di nuovo.',
+            pendingCardBrokenDone:
+                'Chiedi a un amministratore dello spazio di lavoro di correggere la connessione della carta così le transazioni in sospeso possono aggiornarsi prima di segnarlo di nuovo come completato.',
+            pendingCardBrokenAdmin: (link: string) => `Correggi la connessione della carta in ${link} così le transazioni in sospeso possono aggiornarsi prima di inviare di nuovo.`,
+            pendingCardBrokenAdminDone: (link: string) =>
+                `Correggi la connessione della carta in ${link} così le transazioni in sospeso possono aggiornarsi prima di segnarlo di nuovo come completato.`,
             reportsNotSubmittedTitle: 'Invia report',
             reportsNotMarkedAsDoneTitle: 'Segna i report come completati',
             reportsNotSubmittedDescription: 'Questi report non possono essere inviati. Controlla che le spese non siano bloccate o in sospeso, poi riprova.',

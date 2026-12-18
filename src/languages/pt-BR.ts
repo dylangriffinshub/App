@@ -2075,6 +2075,14 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Você não pode enviar este relatório porque as despesas de cartão corporativo em espera não podem ser retiradas deste extrato do cartão. Remova a espera para enviar.',
             heldCorporateCardExpensesMarkAsDoneDescription:
                 'Você não pode marcar este relatório como concluído porque as despesas de cartão corporativo em espera não podem ser retiradas deste extrato do cartão. Remova a espera para continuar.',
+            pendingCardBlocked: 'Aguarde o lançamento das transações pendentes do cartão e envie o relatório novamente.',
+            pendingCardBlockedDone: 'Aguarde o lançamento das transações pendentes do cartão e marque o relatório como concluído novamente.',
+            pendingCardBroken: 'Peça a um administrador do espaço de trabalho para corrigir a conexão do cartão para que as transações pendentes possam ser atualizadas antes de reenviar.',
+            pendingCardBrokenDone:
+                'Peça a um administrador do espaço de trabalho para corrigir a conexão do cartão para que as transações pendentes possam ser atualizadas antes de marcá-lo como concluído novamente.',
+            pendingCardBrokenAdmin: (link: string) => `Corrija a conexão do cartão em ${link} para que as transações pendentes possam ser atualizadas antes de reenviar.`,
+            pendingCardBrokenAdminDone: (link: string) =>
+                `Corrija a conexão do cartão em ${link} para que as transações pendentes possam ser atualizadas antes de marcá-lo como concluído novamente.`,
             reportsNotSubmittedTitle: 'Enviar relatórios',
             reportsNotMarkedAsDoneTitle: 'Marcar relatórios como concluídos',
             reportsNotSubmittedDescription: 'Esses relatórios não puderam ser enviados. Verifique se as despesas não estão retidas ou pendentes e tente novamente.',

@@ -2169,6 +2169,13 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Nie możesz przesłać tego raportu, ponieważ jego wstrzymanych wydatków z kart firmowych nie można przenieść z tego wyciągu z karty. Usuń wstrzymanie, aby przesłać.',
             heldCorporateCardExpensesMarkAsDoneDescription:
                 'Nie możesz oznaczyć tego raportu jako wykonanego, ponieważ jego wstrzymanych wydatków z kart firmowych nie można przenieść z tego wyciągu z karty. Usuń wstrzymanie, aby kontynuować.',
+            pendingCardBlocked: 'Poczekaj na zaksięgowanie oczekujących transakcji kartą, a następnie prześlij raport ponownie.',
+            pendingCardBlockedDone: 'Poczekaj na zaksięgowanie oczekujących transakcji kartą, a następnie ponownie oznacz raport jako wykonany.',
+            pendingCardBroken: 'Poproś administratora obszaru roboczego o naprawienie połączenia z kartą, aby oczekujące transakcje mogły się zaktualizować przed ponownym przesłaniem.',
+            pendingCardBrokenDone:
+                'Poproś administratora obszaru roboczego o naprawienie połączenia z kartą, aby oczekujące transakcje mogły się zaktualizować przed ponownym oznaczeniem jako wykonany.',
+            pendingCardBrokenAdmin: (link: string) => `Napraw połączenie z kartą w ${link}, aby oczekujące transakcje mogły się zaktualizować przed ponownym przesłaniem.`,
+            pendingCardBrokenAdminDone: (link: string) => `Napraw połączenie z kartą w ${link}, aby oczekujące transakcje mogły się zaktualizować przed ponownym oznaczeniem jako wykonany.`,
             reportsNotSubmittedTitle: 'Wyślij raporty',
             reportsNotMarkedAsDoneTitle: 'Oznacz raporty jako gotowe',
             reportsNotSubmittedDescription: 'Nie udało się wysłać tych raportów. Sprawdź, czy wydatki nie są wstrzymane ani oczekujące, a potem spróbuj ponownie.',
