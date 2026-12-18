@@ -64,8 +64,8 @@ const fetchFileDownload: FileDownload = (
             return response.blob();
         })
         .then((blob) => {
-            // Create blob link to download
-            const href = URL.createObjectURL(new Blob([blob]));
+            // Set an explicit binary MIME type so WebKit/iOS Safari does not receive an empty Blob type (`""`).
+            const href = URL.createObjectURL(new Blob([blob], {type: 'application/octet-stream'}));
             const resolvedFileName = fileName ?? getFileName(url);
             const completeFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
             createDownloadLink(href, completeFileName);
