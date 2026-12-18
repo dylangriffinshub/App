@@ -15,6 +15,7 @@ import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import {getFlatNavSectionIDForSearchKey} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import {findSearchTabRoute, getSearchTabSearchKey} from '@libs/Navigation/FlatNav/searchTabRouteUtils';
 import openSearchFromTabBar from '@libs/Navigation/FlatNavTabBar/openSearchFromTabBar';
+import isTabRouteAtRoot from '@libs/Navigation/helpers/isTabRouteAtRoot';
 import {getSpendTabSearch, navigateToSpendTab, showSpendTabSearchOnMountedSearchPage} from '@libs/SearchNavigationUtils';
 import type {SpendTabSearch} from '@libs/SearchNavigationUtils';
 import {buildMyReportsSearchQuery} from '@libs/SearchSuggestionUtils';
@@ -205,13 +206,15 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
         rememberedReportsSearchKey,
     ]);
 
-    // A navigation to another tab that does not come from the bar, such as a deep link, also leaves the menu behind. A tab
-    // settling its own nested state, as Search does when it takes its params, does not.
+    // A navigation to another tab that does not come from the bar, such as a deep link, or to a nested screen inside
+    // the focused tab that hides the bar, such as More features, also leaves the menu behind. A tab settling its own
+    // nested state at its root, as Search does when it takes its params, does not.
     useEffect(
         () =>
             moreNavigation?.addListener('state', (event) => {
                 const tabState = event.data.state;
-                if (tabState.routes.at(tabState.index)?.name === moreMenuFocusedTabRouteName) {
+                const activeTabRoute = tabState.routes.at(tabState.index);
+                if (activeTabRoute?.name === moreMenuFocusedTabRouteName && isTabRouteAtRoot(activeTabRoute)) {
                     return;
                 }
                 closeMoreMenu();

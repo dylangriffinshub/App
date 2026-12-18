@@ -61,14 +61,20 @@ const ROUTE_NAMES: string[] = [
     SCREENS.NATIVE_TAB_ITEM.REPORTS,
     SCREENS.NATIVE_TAB_ITEM.MORE,
     NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR,
+    NAVIGATORS.WORKSPACE_NAVIGATOR,
 ];
 
 const LAST_REPORTS_QUERY = 'type:expense-report status:outstanding';
 
+type NestedRouteState = {
+    index: number;
+    routes: Array<{name: string; state?: NestedRouteState}>;
+};
+
 // The tab press listener of each route, as the tab view's event emitter keeps them
 const pressListeners = new Map<string, () => void>();
 // The state listeners, which the tab navigator calls once it has rendered a new state
-const stateListeners = new Set<(event: {data: {state: {index: number; routes: Array<{name: string}>}}}) => void>();
+const stateListeners = new Set<(event: {data: {state: NestedRouteState}}) => void>();
 // The blur listeners of the navigator the tabs sit in, which it calls once a screen opens over the tabs
 const tabNavigatorBlurListeners = new Set<() => void>();
 
@@ -147,10 +153,14 @@ async function renderListeners(focusedRouteName: string, searchKey?: string) {
 }
 
 /** Reports the tab navigator's state to its listeners, focused on the route the navigation reports now. */
-function emitTabNavigatorState() {
+function emitTabNavigatorState(activeRouteNestedState?: NestedRouteState) {
+    const tabState: NestedRouteState = {
+        index: ROUTE_NAMES.indexOf(liveFocusedRouteName),
+        routes: ROUTE_NAMES.map((name) => (name === liveFocusedRouteName && activeRouteNestedState ? {name, state: activeRouteNestedState} : {name})),
+    };
     act(() => {
         for (const listener of stateListeners) {
-            listener({data: {state: {index: ROUTE_NAMES.indexOf(liveFocusedRouteName), routes: ROUTE_NAMES.map((name) => ({name}))}}});
+            listener({data: {state: tabState}});
         }
     });
 }
@@ -569,5 +579,66 @@ describe('FlatNavTabPressListeners', () => {
 
         // Then the menu closes, so Android back goes to that screen rather than to the hidden menu
         expect(getMoreMenuProps()?.isVisible).toBe(false);
+    });
+
+    it('closes the More menu when a non-root screen opens inside the focused tab', async () => {
+        // Given the More menu open over Workspaces on WorkspaceInitialPage
+        jest.mocked(MoreMenuPopover).mockImplementation(MountedMoreMenu);
+        const fadeEndCallbacks = holdMoreMenuFades();
+        await renderListeners(NAVIGATORS.WORKSPACE_NAVIGATOR);
+        press(SCREENS.NATIVE_TAB_ITEM.MORE);
+        expect(getMoreMenuProps()?.isVisible).toBe(true);
+
+        const workspaceInitialState: NestedRouteState = {
+            index: 0,
+            routes: [{name: NAVIGATORS.WORKSPACE_SPLIT_NAVIGATOR, state: {index: 0, routes: [{name: SCREENS.WORKSPACE.INITIAL}]}}],
+        };
+        const workspaceMoreFeaturesState: NestedRouteState = {
+            index: 0,
+            routes: [
+                {
+                    name: NAVIGATORS.WORKSPACE_SPLIT_NAVIGATOR,
+                    state: {index: 1, routes: [{name: SCREENS.WORKSPACE.INITIAL}, {name: SCREENS.WORKSPACE.MORE_FEATURES}]},
+                },
+            ],
+        };
+
+        // When the focused tab emits state while still at its root screen, the menu stays open
+        emitTabNavigatorState(workspaceInitialState);
+        expect(fadeEndCallbacks).toHaveLength(0);
+        expect(getMoreMenuProps()?.isVisible).toBe(true);
+
+        // When More features opens inside the same Workspaces tab, hiding the native tab bar
+        emitTabNavigatorState(workspaceMoreFeaturesState);
+
+        // Then the menu starts fading out at once instead of staying over More features
+        expect(fadeEndCallbacks).toHaveLength(1);
+        expect(getMoreMenuProps()?.isVisible).toBe(false);
+
+        // When the fade ends and the user navigates back to WorkspaceInitialPage
+        act(() => fadeEndCallbacks.at(0)?.({finished: true}));
+        expect(screen.queryByTestId('MoreMenu')).toBeNull();
+        emitTabNavigatorState(workspaceInitialState);
+
+        // Then the menu remains unmounted
+        expect(screen.queryByTestId('MoreMenu')).toBeNull();
+    });
+
+    it('keeps the More menu open while the focused tab remains at a root screen', async () => {
+        // Given the More menu open over Workspaces on WorkspaceInitialPage
+        jest.mocked(MoreMenuPopover).mockImplementation(MountedMoreMenu);
+        const fadeEndCallbacks = holdMoreMenuFades();
+        await renderListeners(NAVIGATORS.WORKSPACE_NAVIGATOR);
+        press(SCREENS.NATIVE_TAB_ITEM.MORE);
+
+        // When the tab navigator emits a state update still focused on WorkspaceInitialPage
+        emitTabNavigatorState({
+            index: 0,
+            routes: [{name: NAVIGATORS.WORKSPACE_SPLIT_NAVIGATOR, state: {index: 0, routes: [{name: SCREENS.WORKSPACE.INITIAL}]}}],
+        });
+
+        // Then the menu stays open and no exit animation starts
+        expect(fadeEndCallbacks).toHaveLength(0);
+        expect(getMoreMenuProps()?.isVisible).toBe(true);
     });
 });
