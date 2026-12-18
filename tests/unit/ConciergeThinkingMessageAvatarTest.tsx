@@ -5,7 +5,9 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetailsList} from '@src/types/onyx';
 
 import React from 'react';
+import {StyleSheet} from 'react-native';
 import Onyx from 'react-native-onyx';
+import Animated from 'react-native-reanimated';
 
 import {createAdminRoom, createAnnounceRoom} from '../utils/collections/reports';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -35,6 +37,7 @@ jest.mock('@pages/home/report/ConciergeAnimatedAvatar', () => {
 const conciergeAccountID = CONST.ACCOUNT_ID.CONCIERGE;
 const customAgentAccountID = 424242;
 let mockCandidateAgentIDs: number[] = [conciergeAccountID];
+let mockReasoningHistory: Array<{reasoning: string; loopCount: number; timestamp: number}> = [];
 
 // Mock the AgentZero context to render one bubble per candidate agent.
 jest.mock('@pages/inbox/AgentZeroStatusContext', () => ({
@@ -48,7 +51,7 @@ jest.mock('@hooks/useAgentZeroStatusIndicator', () => ({
     __esModule: true,
     default: () => ({
         isProcessing: true,
-        reasoningHistory: [],
+        reasoningHistory: mockReasoningHistory,
         statusLabel: 'Thinking...',
     }),
 }));
@@ -100,6 +103,7 @@ beforeAll(() => {
 beforeEach(async () => {
     mockCapturedAvatarProps = {};
     mockCandidateAgentIDs = [conciergeAccountID];
+    mockReasoningHistory = [];
     await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
     await waitForBatchedUpdates();
 });
@@ -141,6 +145,41 @@ describe('ConciergeThinkingMessage avatar prop integration', () => {
             render(<ConciergeThinkingMessage reportID={mockAdminRoom.reportID} />);
 
             expect(mockCapturedAvatarProps.accountID).toBe(customAgentAccountID);
+        });
+    });
+
+    describe('Status label typography boundary', () => {
+        const getStatusLabelWrapper = (labelNode: ReturnType<typeof screen.getByText>) => {
+            let current = labelNode.parent;
+            while (current && current.type !== Animated.View) {
+                current = current.parent;
+            }
+            return current;
+        };
+
+        test.each([conciergeAccountID, customAgentAccountID])('renders status label with shared Text inside Animated.View for agent %s', (agentAccountID) => {
+            mockCandidateAgentIDs = [agentAccountID];
+            render(<ConciergeThinkingMessage reportID={mockAdminRoom.reportID} />);
+
+            const statusLabel = screen.getByText('Thinking...');
+            const wrapper = getStatusLabelWrapper(statusLabel);
+            expect(statusLabel.props.allowFontScaling).toBe(false);
+            expect(screen.UNSAFE_queryAllByType(Animated.Text)).toHaveLength(0);
+            expect(StyleSheet.flatten(wrapper?.props.style)).toMatchObject({flexShrink: 1, opacity: 1});
+        });
+
+        test('keeps the reasoning disclosure toggle outside the fading status label wrapper', () => {
+            mockCandidateAgentIDs = [customAgentAccountID];
+            mockReasoningHistory = [{reasoning: 'Checking rules', loopCount: 1, timestamp: 1}];
+            render(<ConciergeThinkingMessage reportID={mockAdminRoom.reportID} />);
+
+            const statusLabel = screen.getByText('Thinking...');
+            const wrapper = getStatusLabelWrapper(statusLabel);
+            expect(statusLabel.props.allowFontScaling).toBe(false);
+            expect(screen.UNSAFE_queryAllByType(Animated.Text)).toHaveLength(0);
+            expect(StyleSheet.flatten(wrapper?.props.style)).toMatchObject({flexShrink: 1, opacity: 1});
+            expect(wrapper?.children).toHaveLength(1);
+            expect(screen.getByRole('button')).toBeTruthy();
         });
     });
 });

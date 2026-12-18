@@ -210,7 +210,9 @@ function ConciergeThinkingMessageContent({accountID, reasoningHistory, statusLab
                     accessible
                 >
                     <View style={[styles.flexRow, styles.alignItemsCenter]}>
-                        <Animated.Text style={[styles.chatItemMessage, styles.colorMuted, statusLabelAnimatedStyle]}>{statusLabel}</Animated.Text>
+                        <Animated.View style={[styles.flexShrink1, statusLabelAnimatedStyle]}>
+                            <Text style={[styles.chatItemMessage, styles.colorMuted]}>{statusLabel}</Text>
+                        </Animated.View>
 
                         {!!historyLength && (
                             <View style={styles.ml2}>
