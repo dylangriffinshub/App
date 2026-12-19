@@ -1,3 +1,4 @@
+import getDeepestFocusedScreen from '@libs/Navigation/helpers/getDeepestFocusedScreen';
 import getMatchingFullScreenRoute from '@libs/Navigation/helpers/getMatchingFullScreenRoute';
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
 import {isFullScreenName} from '@libs/Navigation/helpers/isNavigatorName';
@@ -54,14 +55,15 @@ function addSkipInitialSidebarParamToAction(action: NavigationAction): Navigatio
 const ROOT_TAB_SCREENS = new Set<string>([SCREENS.HOME, SCREENS.INBOX, SCREENS.SEARCH.ROOT, SCREENS.SEARCH.SAVED_EMPTY, SCREENS.INSIGHTS, SCREENS.SETTINGS.ROOT, SCREENS.WORKSPACES_LIST]);
 
 function areNamesAndParamsEqual(currentState: NavigationState, stateFromPath: PartialState<NavigationState>) {
-    const currentFocusedRoute = findFocusedRoute(currentState);
-    const targetFocusedRoute = findFocusedRoute(stateFromPath);
+    const currentFocusedRoute = getDeepestFocusedScreen(currentState);
+    const targetFocusedRoute = getDeepestFocusedScreen(stateFromPath);
 
-    const areNamesEqual = currentFocusedRoute?.name === targetFocusedRoute?.name;
-    const areParamsEqual = shallowCompare(
-        isRecord(currentFocusedRoute?.params) ? currentFocusedRoute.params : undefined,
-        isRecord(targetFocusedRoute?.params) ? targetFocusedRoute.params : undefined,
-    );
+    if (!currentFocusedRoute || !targetFocusedRoute) {
+        return false;
+    }
+
+    const areNamesEqual = currentFocusedRoute.name === targetFocusedRoute.name;
+    const areParamsEqual = shallowCompare(currentFocusedRoute.params, targetFocusedRoute.params);
 
     return areNamesEqual && areParamsEqual;
 }

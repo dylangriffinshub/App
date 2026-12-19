@@ -11,6 +11,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {WebViewMessageEvent, WebViewNavigation} from 'react-native-webview';
 import type {ValueOf} from 'type-fest';
 
+import {useIsFocused} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import React, {useRef} from 'react';
 import {StyleSheet, View} from 'react-native';
@@ -36,6 +37,7 @@ function WalletStatementModal({statementPageURL}: WalletStatementProps) {
     const delegateAccountID = useDelegateAccountID();
 
     const webViewRef = useRef<WebView>(null);
+    const isFocused = useIsFocused();
 
     const authToken = session?.authToken ?? null;
 
@@ -46,6 +48,9 @@ function WalletStatementModal({statementPageURL}: WalletStatementProps) {
     );
 
     const onMessage = (event: WebViewMessageEvent) => {
+        if (!isFocused) {
+            return;
+        }
         let parsedData: WebViewNavigationEvent | null = null;
         try {
             parsedData = JSON.parse(event.nativeEvent.data) as WebViewNavigationEvent;

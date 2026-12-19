@@ -8,6 +8,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import {useIsFocused} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import React, {useEffect, useRef} from 'react';
 import {StyleSheet, View} from 'react-native';
@@ -30,6 +31,7 @@ function WalletStatementModal({statementPageURL}: WalletStatementProps) {
     const [conciergePersonalDetails] = usePersonalDetailsByIDs([CONST.ACCOUNT_ID.CONCIERGE]);
     const delegateAccountID = useDelegateAccountID();
     const iframeRef = useRef<HTMLIFrameElement>(null);
+    const isFocused = useIsFocused();
     const statementPageOrigin = new URL(statementPageURL).origin;
 
     /**
@@ -58,13 +60,16 @@ function WalletStatementModal({statementPageURL}: WalletStatementProps) {
     };
 
     // The statement page posts a message to this window when a link is clicked.
-    // This lets us handle the navigation in the app, outside of the iframe.
+    // Only listen while focused so delayed or duplicate messages from a covered statement cannot push another flow on top.
     useEffect(() => {
+        if (!isFocused) {
+            return;
+        }
         window.addEventListener('message', navigate);
         return () => {
             window.removeEventListener('message', navigate);
         };
-    }, [navigate]);
+    }, [isFocused, navigate]);
 
     return (
         <View style={styles.flex1}>

@@ -9,6 +9,8 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Session} from '@src/types/onyx';
 
+import type * as ReactNavigation from '@react-navigation/native';
+
 import React from 'react';
 import {View as MockView} from 'react-native';
 
@@ -16,7 +18,12 @@ const {default: WalletStatementModal} = jest.requireActual<typeof WebWalletState
 
 const mockSessionKey = ONYXKEYS.SESSION;
 let mockSession: Session | undefined;
+let mockIsFocused = true;
 
+jest.mock('@react-navigation/native', () => ({
+    ...jest.requireActual<typeof ReactNavigation>('@react-navigation/native'),
+    useIsFocused: () => mockIsFocused,
+}));
 jest.mock('@components/WalletStatementModal/walletNavigationUtils', () => jest.fn());
 jest.mock('@components/WalletStatementModal/postToFrame.web', () => jest.fn());
 jest.mock('@components/ActivityIndicator', () => () => <MockView testID="statement-loading-indicator" />);
@@ -59,6 +66,7 @@ describe('WalletStatementModal on web', () => {
 
     beforeEach(() => {
         mockSession = {authToken: AUTH_TOKEN, accountID: 1};
+        mockIsFocused = true;
         statementFrame = createFrame();
         otherFrame = createFrame();
     });
@@ -158,5 +166,33 @@ describe('WalletStatementModal on web', () => {
 
         // Then the app ignores it, because a closed statement page should not move the user to another screen
         expect(handleWalletStatementNavigation).not.toHaveBeenCalled();
+    });
+
+    it('ignores a message sent while the statement screen is covered by another screen', () => {
+        // Given another modal screen such as Pay someone or Choose recipient is open on top of the statement page
+        mockIsFocused = false;
+        renderModal();
+
+        // When a delayed or duplicate message arrives from the statement iframe
+        postMessageToApp(STATEMENT_PAGE_ORIGIN, statementFrame.contentWindow);
+
+        // Then the app ignores it so it cannot push a second flow on top
+        expect(handleWalletStatementNavigation).not.toHaveBeenCalled();
+    });
+
+    it('handles messages again once the statement screen regains focus', () => {
+        // Given the statement page is initially covered and then revealed again after navigating back
+        mockIsFocused = false;
+        const {rerender} = renderModal();
+        postMessageToApp(STATEMENT_PAGE_ORIGIN, statementFrame.contentWindow);
+        expect(handleWalletStatementNavigation).not.toHaveBeenCalled();
+
+        // When the statement screen regains focus and the user taps Pay someone again
+        mockIsFocused = true;
+        rerender(<WalletStatementModal statementPageURL={STATEMENT_PAGE_URL} />);
+        postMessageToApp(STATEMENT_PAGE_ORIGIN, statementFrame.contentWindow);
+
+        // Then the app handles the navigation once
+        expect(handleWalletStatementNavigation).toHaveBeenCalledTimes(1);
     });
 });
