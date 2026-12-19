@@ -88,4 +88,9 @@ function LottieView({ref, source, speed, loop, webStyle, autoPlay, onAnimationLo
     );
 }
 
+// Web renders dotLottie asynchronously on a <canvas> beneath the CSS opacity-fading #splash overlay,
+// so mounting before BOOT_SPLASH_STATE.HIDDEN overlaps WASM and .lottie loading with splash fade-out instead of showing a blank box.
+const shouldWaitForSplashScreen = false;
+
+export {shouldWaitForSplashScreen};
 export default LottieView;
