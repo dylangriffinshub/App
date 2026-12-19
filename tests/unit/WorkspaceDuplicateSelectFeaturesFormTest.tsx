@@ -309,17 +309,18 @@ describe('WorkspaceDuplicateSelectFeaturesForm Rules and Merchant rules', () => 
         expect(getRow('reports')?.alternateText).toBe('Custom');
     });
 
-    it('hides Invoices when a business bank account is its only configuration', async () => {
-        // Given enabled Invoices with no transferable markup or invoice fields.
+    it('offers Invoices without describing an unrelated business bank account', async () => {
+        // Given enabled Invoices with no transferable markup or invoice fields, and a business bank account on the user account.
         await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {bank: {accountData: {type: CONST.BANK_ACCOUNT.TYPE.BUSINESS}}});
         await renderForm(false, {areInvoicesEnabled: true, areInvoiceFieldsEnabled: false, invoice: {}, fieldList: {}});
 
         // When the selection is submitted.
         pressContinue();
 
-        // Then an unrelated bank account does not make Invoices available.
-        expect(getRow('invoices')).toBeUndefined();
-        expect(getSentParts()).not.toContain('invoices');
+        // Then Invoices is still duplicated so the enabled feature carries over, without advertising the unrelated bank account.
+        expect(getRow('invoices')?.isSelected).toBe(true);
+        expect(getRow('invoices')?.alternateText).toBeUndefined();
+        expect(getSentParts()).toContain('invoices');
     });
 
     it('keeps displayed Travel consent controlled after its footer remounts', async () => {

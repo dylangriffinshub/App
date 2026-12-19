@@ -52,7 +52,7 @@ function usePolicyCopySettingsSelection(
     {initialParts, isNewPolicy = false, newPolicyCurrency = CONST.CURRENCY.USD}: {initialParts?: readonly Part[]; isNewPolicy?: boolean; newPolicyCurrency?: string} = {},
 ) {
     const targets: Array<Policy | undefined> = isNewPolicy
-        ? [{id: '', name: '', owner: '', role: CONST.POLICY.ROLE.ADMIN, type: sourcePolicy?.type ?? CONST.POLICY.TYPE.TEAM, outputCurrency: newPolicyCurrency}]
+        ? [{id: '', name: '', owner: '', role: CONST.POLICY.ROLE.ADMIN, type: sourcePolicy?.type ?? CONST.POLICY.TYPE.TEAM, outputCurrency: newPolicyCurrency, areInvoicesEnabled: false}]
         : targetPolicies;
     const sourcePolicyID = sourcePolicy?.id;
     const isCollect = isCollectPolicy(sourcePolicy);
@@ -105,6 +105,8 @@ function usePolicyCopySettingsSelection(
     const shouldShowCurrency = isNewPolicy || hasCurrencyConflictWithAnyTarget(sourcePolicy, targets);
     const currencyBlockedByBA = isCurrencyBlockedByTargetBA(sourcePolicy, targets);
     const currencyNeededForWorkflows = needsCurrencyForWorkflows(sourcePolicy, targets);
+    // A target without Invoices enabled still receives the enabled Invoices toggle from the source.
+    const hasTargetWithoutInvoices = targets.some((policy) => !!policy && !policy.areInvoicesEnabled);
     const hasOffices = Object.values(sourcePolicy?.officeLocations ?? {}).some((office) => !!office && office.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
     const hasOverviewContent = !!formattedAddress || !!sourcePolicy?.description || hasOffices || (isNewPolicy && !!sourcePolicy?.rulesDocumentURL);
 
@@ -123,7 +125,8 @@ function usePolicyCopySettingsSelection(
         hasWorkflowRules: !!workflows?.length,
         hasWorkspaceRules: !!rules?.length && arePolicyRulesEnabled(sourcePolicy, activePolicyCategories),
         codingRulesCount,
-        hasInvoiceConfiguration: !!sourcePolicy?.areInvoicesEnabled && (!!sourcePolicy.invoice?.markUp || invoiceFieldsCount > 0 || isInvoiceFieldsEnabled(sourcePolicy)),
+        hasInvoiceConfiguration:
+            !!sourcePolicy?.areInvoicesEnabled && (hasTargetWithoutInvoices || !!sourcePolicy.invoice?.markUp || invoiceFieldsCount > 0 || isInvoiceFieldsEnabled(sourcePolicy)),
         isCollectPolicy: isCollect,
     };
 
