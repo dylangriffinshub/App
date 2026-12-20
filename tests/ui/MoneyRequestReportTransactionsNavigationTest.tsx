@@ -10,7 +10,7 @@ import type * as SearchContext from '@components/Search/SearchContext';
 import type {SortOrder} from '@components/Search/types';
 
 import * as ReportActions from '@libs/actions/Report';
-import {clearActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
+import {CAROUSEL_SOURCE, clearActiveTransactionIDs, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 
 import Navigation from '@navigation/Navigation';
 import navigationRef from '@navigation/navigationRef';
@@ -302,6 +302,29 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
         await waitFor(() => {
             expect(setParamsSpy).toHaveBeenCalledWith(expect.objectContaining({anchorTransactionID: SECOND_TRANSACTION_ID, backTo: ROUTES.HOME}));
         });
+    });
+
+    it('hides the arrows when a sibling moves off a reportPreview carousel', async () => {
+        try {
+            await setActiveTransactionIDs([FIRST_TRANSACTION_ID, SECOND_TRANSACTION_ID], {source: CAROUSEL_SOURCE.reportPreview(IOU_REPORT_ID)});
+            render(
+                <LocaleContextProvider>
+                    <MoneyRequestReportTransactionsNavigation currentTransactionID={FIRST_TRANSACTION_ID} />
+                </LocaleContextProvider>,
+            );
+            await waitForBatchedUpdates();
+            expect(screen.getByLabelText(translateLocal('common.nextExpense'))).toBeOnTheScreen();
+
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${SECOND_TRANSACTION_ID}`, {reportID: 'realNewReport'});
+            });
+            await waitForBatchedUpdates();
+
+            expect(screen.queryByLabelText(translateLocal('common.nextExpense'))).not.toBeOnTheScreen();
+            expect(screen.queryByLabelText(translateLocal('common.previousExpense'))).not.toBeOnTheScreen();
+        } finally {
+            await clearActiveTransactionIDs();
+        }
     });
 });
 

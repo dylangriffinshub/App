@@ -4,10 +4,13 @@ import {
     clearActiveTransactionIDsForSource,
     disownActiveTransactionIDs,
     getActiveTransactionIDs,
+    getActiveTransactionSource,
+    getReportIDFromCarouselSource,
     removeActiveTransactionIDsForReport,
     resetActiveTransactionIDsAfterReload,
     setActiveTransactionIDs,
     shouldRefreshActiveTransactionIDs,
+    subscribeActiveTransactionSource,
 } from '@libs/actions/TransactionThreadNavigation';
 import type * as JSONSessionStorage from '@libs/JSONSessionStorage/index.ts';
 
@@ -392,6 +395,46 @@ describe('TransactionThreadNavigation carousel ownership', () => {
 
             // Then no carousel is restored, so an expense opened later doesn't page through a stale list
             expect((await readCarouselFromOnyx()).ids).toBeUndefined();
+        });
+    });
+
+    describe('getReportIDFromCarouselSource', () => {
+        it.each([
+            [CAROUSEL_SOURCE.report('R1'), 'R1'],
+            [CAROUSEL_SOURCE.reportRow('R2'), 'R2'],
+            [CAROUSEL_SOURCE.reportPreview('R3'), 'R3'],
+            [CAROUSEL_SOURCE.report(undefined), undefined],
+            ['report:', undefined],
+            [CAROUSEL_SOURCE.search(123), undefined],
+            [CAROUSEL_SOURCE.homeRecentlyAdded, undefined],
+            [CAROUSEL_SOURCE.homeReviewFlagged, undefined],
+            [CAROUSEL_SOURCE.insightsTopExpenses, undefined],
+            [CAROUSEL_SOURCE.duplicateReview('tx1'), undefined],
+            [null, undefined],
+        ])('returns %s -> %s', (source, expected) => {
+            expect(getReportIDFromCarouselSource(source)).toBe(expected);
+        });
+    });
+
+    describe('subscribeActiveTransactionSource', () => {
+        it('notifies listeners only when the active source changes and stops after unsubscribe', async () => {
+            const listener = jest.fn();
+            const unsubscribe = subscribeActiveTransactionSource(listener);
+
+            await setActiveTransactionIDs(REPORT_B_IDS, {source: REPORT_SOURCE});
+            expect(getActiveTransactionSource()).toBe(REPORT_SOURCE);
+            expect(listener).toHaveBeenCalledTimes(1);
+
+            await setActiveTransactionIDs(['B1'], {source: REPORT_SOURCE});
+            expect(listener).toHaveBeenCalledTimes(1);
+
+            disownActiveTransactionIDs(REPORT_SOURCE);
+            expect(getActiveTransactionSource()).toBeNull();
+            expect(listener).toHaveBeenCalledTimes(2);
+
+            unsubscribe();
+            await setActiveTransactionIDs(REPORT_B_IDS, {source: CAROUSEL_SOURCE.reportPreview('B')});
+            expect(listener).toHaveBeenCalledTimes(2);
         });
     });
 });

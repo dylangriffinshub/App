@@ -58,10 +58,51 @@ const CAROUSEL_SOURCE = {
     duplicateReview: (transactionID: string | undefined) => `duplicateReview:${transactionID}`,
 } as const;
 
+const REPORT_CAROUSEL_SOURCE_PREFIXES = ['report:', 'reportRow:', 'reportPreview:'] as const;
+
 let lastSetIDs: string[] | null = null;
 let lastSetSource: string | null = null;
 let lastSetSnapshotHash: number | null = null;
 let lastSetDescriptors: Record<string, TransactionThreadNavigationDescriptor> | null = null;
+const sourceListeners = new Set<() => void>();
+
+function setLastSetSource(nextSource: string | null) {
+    if (lastSetSource === nextSource) {
+        return;
+    }
+    lastSetSource = nextSource;
+    for (const listener of sourceListeners) {
+        listener();
+    }
+}
+
+function subscribeActiveTransactionSource(listener: () => void): () => void {
+    sourceListeners.add(listener);
+    return () => {
+        sourceListeners.delete(listener);
+    };
+}
+
+function getActiveTransactionSource(): string | null {
+    return lastSetSource;
+}
+
+/**
+ * Returns the owning report ID when `source` belongs to a single report's carousel,
+ * or undefined for cross-report and unowned carousels.
+ */
+function getReportIDFromCarouselSource(source: string | null): string | undefined {
+    if (!source) {
+        return undefined;
+    }
+    for (const prefix of REPORT_CAROUSEL_SOURCE_PREFIXES) {
+        if (source.startsWith(prefix)) {
+            const reportID = source.slice(prefix.length);
+            return reportID && reportID !== 'undefined' ? reportID : undefined;
+        }
+    }
+    return undefined;
+}
 
 type SetActiveTransactionIDsOptions = {
     /**
@@ -128,7 +169,7 @@ function setActiveTransactionIDs(ids: string[], {source, snapshotHash, descripto
     // Track the newest array even when the write is skipped: callers compare this reference by identity to tell
     // "my seed is still active" from "someone re-seeded after me", and a stale one makes a newer seed look older.
     lastSetIDs = ids;
-    lastSetSource = nextSource;
+    setLastSetSource(nextSource);
     lastSetSnapshotHash = nextSnapshotHash;
     lastSetDescriptors = nextDescriptors;
     if (isUnchanged) {
@@ -184,7 +225,7 @@ function shouldRefreshActiveTransactionIDs(source: string, ids: string[]): boole
 
 function clearActiveTransactionIDs() {
     lastSetIDs = null;
-    lastSetSource = null;
+    setLastSetSource(null);
     lastSetSnapshotHash = null;
     lastSetDescriptors = null;
     saveJSONToSessionStorage(CONST.SESSION_STORAGE_KEYS.HOME_REVIEW_FLAGGED_TRANSACTION_IDS, null);
@@ -238,8 +279,7 @@ function removeActiveTransactionIDsForReport(transactionIDs: string[], reportID:
         return Promise.resolve();
     }
 
-    const reportSources = new Set<string>([CAROUSEL_SOURCE.report(reportID), CAROUSEL_SOURCE.reportRow(reportID), CAROUSEL_SOURCE.reportPreview(reportID)]);
-    if (!lastSetSource || !reportSources.has(lastSetSource)) {
+    if (getReportIDFromCarouselSource(lastSetSource) !== reportID) {
         return Promise.resolve();
     }
 
@@ -271,7 +311,7 @@ function disownActiveTransactionIDs(source: string) {
     if (lastSetSource !== source) {
         return;
     }
-    lastSetSource = null;
+    setLastSetSource(null);
 }
 
 export {
@@ -282,6 +322,9 @@ export {
     removeActiveTransactionIDsForReport,
     disownActiveTransactionIDs,
     getActiveTransactionIDs,
+    getActiveTransactionSource,
+    getReportIDFromCarouselSource,
+    subscribeActiveTransactionSource,
     shouldRefreshActiveTransactionIDs,
     CAROUSEL_SOURCE,
 };

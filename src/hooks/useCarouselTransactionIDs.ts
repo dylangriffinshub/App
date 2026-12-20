@@ -1,3 +1,4 @@
+import {getActiveTransactionSource, getReportIDFromCarouselSource, subscribeActiveTransactionSource} from '@libs/actions/TransactionThreadNavigation';
 import {isDeletedTransaction, isSplitContainerTransaction, isTransactionPendingDelete} from '@libs/TransactionUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -5,6 +6,8 @@ import type * as OnyxTypes from '@src/types/onyx';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+
+import {useSyncExternalStore} from 'react';
 
 import useOnyx from './useOnyx';
 
@@ -21,6 +24,8 @@ function useCarouselTransactionIDs(): CarouselTransactionIDs {
     const [snapshotHash] = useOnyx(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH);
     const [snapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotHash}`);
     const [siblingDescriptors] = useOnyx(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS);
+    const activeSource = useSyncExternalStore(subscribeActiveTransactionSource, getActiveTransactionSource, getActiveTransactionSource);
+    const carouselReportID = getReportIDFromCarouselSource(activeSource);
 
     const validTransactionIDsSelector = (allTransactions: OnyxCollection<OnyxTypes.Transaction>) =>
         seededTransactionIDs.filter((transactionID) => {
@@ -38,6 +43,12 @@ function useCarouselTransactionIDs(): CarouselTransactionIDs {
             if (!transaction) {
                 // Nothing to inspect, so keep the ID only while a descriptor still vouches for the sibling.
                 return !!siblingDescriptors?.[transactionID];
+            }
+            // A report-scoped carousel only pages through expenses still on that report, so expenses moved out
+            // (scan-failed or held splits on pay/approve/submit, manual moves, or server updates) drop out automatically
+            // and reappear if a failed request rolls the move back.
+            if (carouselReportID && transaction.reportID !== undefined && transaction.reportID !== carouselReportID) {
+                return false;
             }
             // A split original lives on the hidden split report, so it is never a page the arrows can open.
             return !isTransactionPendingDelete(transaction) && !isDeletedTransaction(transaction) && !isSplitContainerTransaction(transaction);

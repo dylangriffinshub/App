@@ -178,6 +178,9 @@ jest.mock('@libs/actions/Report', () => ({
 
 jest.mock('@libs/actions/TransactionThreadNavigation', () => ({
     clearActiveTransactionIDs: jest.fn(),
+    getActiveTransactionSource: jest.fn(() => null),
+    getReportIDFromCarouselSource: jest.fn(() => undefined),
+    subscribeActiveTransactionSource: jest.fn(() => () => {}),
 }));
 
 jest.mock('@libs/TransactionThreadNavigationUtils', () => ({
