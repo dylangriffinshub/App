@@ -61,6 +61,14 @@ function hasTravelBillingSettlementAccount(cardSettings: ExpensifyCardSettingsBa
 }
 
 /**
+ * Checks whether a travel limit is present as a finite numeric value on card settings.
+ * Distinguishes null/undefined (unavailable) from 0 (no available travel credit).
+ */
+function hasTravelLimit(cardSettings: {limit?: number | null; remainingLimit?: number | null} | undefined): boolean {
+    return Number.isFinite(cardSettings?.limit) || Number.isFinite(cardSettings?.remainingLimit);
+}
+
+/**
  * Gets the travel limit for Travel Billing.
  * Backend may return 'limit' or 'remainingLimit' - we check both.
  * Returns 0 if no settings are available.
@@ -205,6 +213,7 @@ export {
     getIsTravelBillingPayByInvoice,
     hasTravelBillingSettlementAccount,
     hasOutstandingTravelBalance,
+    hasTravelLimit,
     getTravelLimit,
     getTravelSpend,
     getPendingTravelBillingAmount,

@@ -10,6 +10,7 @@ import {
     getTravelSpend,
     hasOutstandingTravelBalance,
     hasTravelBillingSettlementAccount,
+    hasTravelLimit,
     isTravelCVVEligible,
 } from '@src/libs/TravelBillingUtils';
 import type {BankAccountList, CardList} from '@src/types/onyx';
@@ -114,6 +115,21 @@ describe('TravelBillingUtils', () => {
             const travelSettings = {paymentBankAccountID: 67890} as ExpensifyCardSettingsBase;
             const result = hasTravelBillingSettlementAccount(travelSettings);
             expect(result).toBe(true);
+        });
+    });
+
+    describe('hasTravelLimit', () => {
+        it('Should return false when travelSettings is undefined or has no numeric limit fields', () => {
+            expect(hasTravelLimit(undefined)).toBe(false);
+            expect(hasTravelLimit({})).toBe(false);
+            expect(hasTravelLimit({limit: null, remainingLimit: null})).toBe(false);
+        });
+
+        it('Should return true when limit or remainingLimit is 0 or a positive number', () => {
+            expect(hasTravelLimit({limit: 0})).toBe(true);
+            expect(hasTravelLimit({remainingLimit: 0})).toBe(true);
+            expect(hasTravelLimit({limit: 75000})).toBe(true);
+            expect(hasTravelLimit({remainingLimit: 50000})).toBe(true);
         });
     });
 

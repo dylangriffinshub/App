@@ -33,6 +33,10 @@ const FUND_ID = 999888; // Must match the literal returned by the useDefaultFund
 const CURRENT_LIMIT_CENTS = 10000; // $100.00 current monthly limit.
 const REDUCED_LIMIT_CENTS = 5000; // $50.00, a lower value that triggers the "Reduce limit" confirmation.
 
+const TRAVEL_LIMIT_ZERO_CENTS = 0;
+const TRAVEL_LIMIT_FIVE_THOUSAND_CENTS = 500000;
+const TEN_THOUSAND_LIMIT_CENTS = 1000000; // $10,000.00 default per-member monthly spend limit.
+
 // jest.mock() factories are hoisted, so they can only reference literal values (not the constants above).
 jest.mock('@hooks/useDefaultFundID', () => ({
     __esModule: true,
@@ -89,15 +93,35 @@ const waitForSaveButton = async () => {
     return screen.getByRole(CONST.ROLE.BUTTON, {name: getSaveLabel()});
 };
 
-/** Enter a lower monthly limit and press Save, which opens the (mocked) "Reduce limit" confirmation. */
-const reduceLimitAndSave = async () => {
+/** Enter a monthly limit and press Save. */
+const enterLimitAndSave = async (amount: string) => {
     const input = screen.getByLabelText(getAmountLabel());
-    fireEvent.changeText(input, '50'); // $50.00, below the $100.00 current limit.
+    fireEvent.changeText(input, amount);
     await waitForBatchedUpdatesWithAct();
 
     fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: getSaveLabel()}));
     await waitForBatchedUpdatesWithAct();
 };
+
+/** Enter a lower monthly limit and press Save, which opens the (mocked) "Reduce limit" confirmation. */
+const reduceLimitAndSave = async () => {
+    await enterLimitAndSave('50'); // $50.00, below the $100.00 current limit.
+};
+
+const setTravelSettings = async (overrides: Record<string, unknown>) => {
+    await act(async () => {
+        await Onyx.set(getTravelBillingCardSettingsKey(FUND_ID), {
+            [CONST.TRAVEL.PROGRAM_TRAVEL_US]: {
+                linkedPolicyIDs: [POLICY_ID],
+                ...overrides,
+            },
+        });
+        await waitForBatchedUpdatesWithAct();
+    });
+};
+
+const getLimitExceedsError = (travelLimit: string) =>
+    TestHelper.translateLocal('workspace.moreFeatures.travel.travelBilling.travelBillingSection.subsections.limitExceedsTravelLimit', {travelLimit});
 
 describe('WorkspaceTravelBillingMonthlyLimitPage', () => {
     let goBackSpy: jest.SpyInstance;
@@ -164,5 +188,116 @@ describe('WorkspaceTravelBillingMonthlyLimitPage', () => {
         // Then the limit is updated with the reduced value (passing the previous limit) and the page navigates back
         expect(updateTravelBillingMonthlyLimit).toHaveBeenCalledWith(FUND_ID, REDUCED_LIMIT_CENTS, CURRENT_LIMIT_CENTS);
         expect(microtaskQueueSpy).toHaveBeenCalledWith(goBackSpy);
+    });
+
+    it('allows lowering the monthly limit when the current travel limit is $0.00', async () => {
+        // Given a workspace whose travel limit is 0 while its current per-member limit is $10,000.00
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+        await setTravelSettings({limit: TRAVEL_LIMIT_ZERO_CENTS, monthlySpendLimitPerUser: TEN_THOUSAND_LIMIT_CENTS});
+
+        renderPage();
+        await waitForSaveButton();
+
+        // When the admin lowers the limit to $50.00 and confirms the reduction
+        await enterLimitAndSave('50');
+
+        // Then no $0.00 validation error appears and the reduced limit is saved
+        expect(screen.queryByText(getLimitExceedsError('$0.00'))).not.toBeOnTheScreen();
+        expect(mockShowConfirmModal).toHaveBeenCalled();
+        expect(updateTravelBillingMonthlyLimit).toHaveBeenCalledWith(FUND_ID, REDUCED_LIMIT_CENTS, TEN_THOUSAND_LIMIT_CENTS);
+        expect(microtaskQueueSpy).toHaveBeenCalledWith(goBackSpy);
+    });
+
+    it('allows lowering the monthly limit when remainingLimit is $0.00', async () => {
+        // Given a workspace that exposes remainingLimit: 0 instead of limit
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+        await setTravelSettings({remainingLimit: TRAVEL_LIMIT_ZERO_CENTS, monthlySpendLimitPerUser: TEN_THOUSAND_LIMIT_CENTS});
+
+        renderPage();
+        await waitForSaveButton();
+
+        // When the admin lowers the limit to $50.00 and confirms
+        await enterLimitAndSave('50');
+
+        // Then no $0.00 validation error appears and the reduced limit is saved
+        expect(screen.queryByText(getLimitExceedsError('$0.00'))).not.toBeOnTheScreen();
+        expect(updateTravelBillingMonthlyLimit).toHaveBeenCalledWith(FUND_ID, REDUCED_LIMIT_CENTS, TEN_THOUSAND_LIMIT_CENTS);
+    });
+
+    it('allows lowering the monthly limit when the new value is still above a shrunk positive travel limit', async () => {
+        // Given the company travel limit ($5,000.00) is lower than the current per-member limit ($10,000.00)
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+        await setTravelSettings({limit: TRAVEL_LIMIT_FIVE_THOUSAND_CENTS, monthlySpendLimitPerUser: TEN_THOUSAND_LIMIT_CENTS});
+
+        renderPage();
+        await waitForSaveButton();
+
+        // When the admin lowers the per-member limit from $10,000.00 to $7,000.00
+        await enterLimitAndSave('7000');
+
+        // Then it is allowed to reduce exposure and saves $7,000.00
+        expect(screen.queryByText(getLimitExceedsError('$5,000.00'))).not.toBeOnTheScreen();
+        expect(updateTravelBillingMonthlyLimit).toHaveBeenCalledWith(FUND_ID, 700000, TEN_THOUSAND_LIMIT_CENTS);
+    });
+
+    it('allows saving the unchanged current monthly limit when the travel limit is $0.00', async () => {
+        // Given the current per-member limit is already $10,000.00 while the travel limit is $0.00
+        await setTravelSettings({limit: TRAVEL_LIMIT_ZERO_CENTS, monthlySpendLimitPerUser: TEN_THOUSAND_LIMIT_CENTS});
+
+        renderPage();
+        await waitForSaveButton();
+
+        // When the admin saves without increasing the amount
+        await enterLimitAndSave('10000');
+
+        // Then no validation error blocks saving the existing value
+        expect(screen.queryByText(getLimitExceedsError('$0.00'))).not.toBeOnTheScreen();
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+        expect(updateTravelBillingMonthlyLimit).toHaveBeenCalledWith(FUND_ID, TEN_THOUSAND_LIMIT_CENTS, TEN_THOUSAND_LIMIT_CENTS);
+    });
+
+    it('rejects raising the monthly limit above $0.00 when both the travel limit and current limit are $0.00', async () => {
+        // Given both the travel limit and current per-member limit are $0.00
+        await setTravelSettings({limit: TRAVEL_LIMIT_ZERO_CENTS, monthlySpendLimitPerUser: TRAVEL_LIMIT_ZERO_CENTS});
+
+        renderPage();
+        await waitForSaveButton();
+
+        // When the admin attempts to raise the limit to $50.00
+        await enterLimitAndSave('50');
+
+        // Then the $0.00 cap is still enforced
+        expect(screen.getByText(getLimitExceedsError('$0.00'))).toBeOnTheScreen();
+        expect(updateTravelBillingMonthlyLimit).not.toHaveBeenCalled();
+    });
+
+    it('rejects raising the monthly limit above the current limit when the travel limit is $0.00', async () => {
+        // Given the travel limit is $0.00 and current per-member limit is $10,000.00
+        await setTravelSettings({limit: TRAVEL_LIMIT_ZERO_CENTS, monthlySpendLimitPerUser: TEN_THOUSAND_LIMIT_CENTS});
+
+        renderPage();
+        await waitForSaveButton();
+
+        // When the admin attempts to raise the limit to $10,001.00
+        await enterLimitAndSave('10001');
+
+        // Then the validation error with $0.00 is displayed and Save does not submit
+        expect(screen.getByText(getLimitExceedsError('$0.00'))).toBeOnTheScreen();
+        expect(updateTravelBillingMonthlyLimit).not.toHaveBeenCalled();
+    });
+
+    it('rejects raising the monthly limit above a positive travel limit', async () => {
+        // Given the travel limit is $5,000.00 and current per-member limit is $1,000.00
+        await setTravelSettings({limit: TRAVEL_LIMIT_FIVE_THOUSAND_CENTS, monthlySpendLimitPerUser: 100000});
+
+        renderPage();
+        await waitForSaveButton();
+
+        // When the admin attempts to raise the limit to $6,000.00
+        await enterLimitAndSave('6000');
+
+        // Then the validation error with $5,000.00 is displayed and Save does not submit
+        expect(screen.getByText(getLimitExceedsError('$5,000.00'))).toBeOnTheScreen();
+        expect(updateTravelBillingMonthlyLimit).not.toHaveBeenCalled();
     });
 });

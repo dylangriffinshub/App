@@ -21,7 +21,7 @@ import {convertToBackendAmount, convertToFrontendAmountAsString} from '@libs/Cur
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
-import {getTravelBillingCardSettingsKey, getTravelLimit} from '@libs/TravelBillingUtils';
+import {getTravelBillingCardSettingsKey, getTravelLimit, hasTravelLimit} from '@libs/TravelBillingUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -43,7 +43,7 @@ function WorkspaceTravelBillingMonthlyLimitPage({route}: WorkspaceTravelBillingM
     const travelSettings = getCardSettings(cardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US);
     const currentLimit = travelSettings?.monthlySpendLimitPerUser ?? 0;
     const travelLimit = getTravelLimit(travelSettings);
-    const isTravelLimitAvailable = travelSettings?.limit !== undefined || travelSettings?.remainingLimit !== undefined;
+    const isTravelLimitAvailable = hasTravelLimit(travelSettings);
     const defaultValue = convertToFrontendAmountAsString(currentLimit, CONST.DEFAULT_CURRENCY_DECIMALS);
     const {inputCallbackRef} = useAutoFocusInput();
     const {showConfirmModal} = useConfirmModal();
@@ -60,10 +60,14 @@ function WorkspaceTravelBillingMonthlyLimitPage({route}: WorkspaceTravelBillingM
         const parsed = parseFloat(limit);
         if (Number.isNaN(parsed) || parsed < 0) {
             errors[INPUT_IDS.LIMIT] = translate('iou.error.invalidAmount');
-        } else if (isTravelLimitAvailable && convertToBackendAmount(parsed) > travelLimit) {
-            errors[INPUT_IDS.LIMIT] = translate('workspace.moreFeatures.travel.travelBilling.travelBillingSection.subsections.limitExceedsTravelLimit', {
-                travelLimit: convertToDisplayString(travelLimit, CONST.CURRENCY.USD),
-            });
+        } else {
+            const newLimitInCents = convertToBackendAmount(parsed);
+            // Allow lowering or keeping the existing per-member limit even when the travel limit is lower or $0 (e.g. newly enabled workspace or exhausted credit).
+            if (isTravelLimitAvailable && newLimitInCents > travelLimit && newLimitInCents > currentLimit) {
+                errors[INPUT_IDS.LIMIT] = translate('workspace.moreFeatures.travel.travelBilling.travelBillingSection.subsections.limitExceedsTravelLimit', {
+                    travelLimit: convertToDisplayString(travelLimit, CONST.CURRENCY.USD),
+                });
+            }
         }
         return errors;
     };
