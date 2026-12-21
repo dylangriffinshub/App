@@ -1,6 +1,7 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import HighlightableMenuItem from '@components/HighlightableMenuItem';
+import DebugTabViewPlaceholder from '@components/Navigation/DebugTabViewPlaceholder';
 import useFlatNavSidebarRowProps from '@components/Navigation/FlatNavigationBar/useFlatNavSidebarRowProps';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import useTabRootScreenWrapperProps from '@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps';
@@ -155,6 +156,7 @@ function DomainInitialPage({route}: DomainInitialPageProps) {
                         })}
                     </View>
                 </ScrollView>
+                <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.WORKSPACES} />
             </FullPageNotFoundView>
         </ScreenWrapper>
     );

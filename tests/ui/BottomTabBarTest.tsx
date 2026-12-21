@@ -347,6 +347,60 @@ describe('DebugTabView', () => {
             expect(screen.getAllByText("There's a problem with a contact method", {includeHiddenElements: true})).toHaveLength(1);
         });
 
+        it.each([SCREENS.WORKSPACE.INITIAL, SCREENS.DOMAIN.INITIAL])('reserves space for the Workspaces billing banner without absolute positioning on %s', async (screenName) => {
+            // Given a wide Workspaces or Domain sidebar with debug mode enabled and a subscription billing error
+            setMockFocusedTab(screenName);
+            await Onyx.set(ONYXKEYS.LOGINS, null);
+            await Onyx.set(ONYXKEYS.NVP_PRIVATE_BILLING_DISPUTE_PENDING, 1);
+
+            // When the placeholder is rendered after the sidebar ScrollView
+            renderWithNavigation(
+                <NavigatorTabBarVisibleContext.Provider value>
+                    <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.WORKSPACES} />
+                </NavigatorTabBarVisibleContext.Provider>,
+            );
+
+            // Then the invisible banner stays in normal flow to reserve its full wrapped height without duplicate test IDs
+            expect(await screen.findByText("There's a billing problem with your subscription", {includeHiddenElements: true})).toBeTruthy();
+            expect(screen.queryByTestId('DebugTabView', {includeHiddenElements: true})).toBeNull();
+            expect(screen.queryByTestId('DebugTabViewContainer', {includeHiddenElements: true})).toBeNull();
+            const placeholder = screen.UNSAFE_getAllByType(View).find((view) => view.props['aria-hidden'] === true && view.props.pointerEvents === 'none');
+            expect(placeholder).toBeDefined();
+            expect(StyleSheet.flatten(placeholder?.props.style)).not.toEqual(expect.objectContaining({position: 'absolute'}));
+        });
+
+        it('hides the Workspaces placeholder when debug mode is disabled or the navigator bar is hidden', async () => {
+            // Given a wide Workspace sidebar with a subscription billing error
+            setMockFocusedTab(SCREENS.WORKSPACE.INITIAL);
+            await Onyx.set(ONYXKEYS.LOGINS, null);
+            await Onyx.set(ONYXKEYS.NVP_PRIVATE_BILLING_DISPUTE_PENDING, 1);
+
+            // When the navigator tab bar is hidden
+            const {rerender} = renderWithNavigation(
+                <NavigatorTabBarVisibleContext.Provider value={false}>
+                    <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.WORKSPACES} />
+                </NavigatorTabBarVisibleContext.Provider>,
+            );
+
+            // Then no placeholder space is reserved
+            expect(screen.queryByText("There's a billing problem with your subscription", {includeHiddenElements: true})).toBeNull();
+
+            // When the navigator tab bar is visible again but debug mode is turned off
+            await Onyx.set(ONYXKEYS.IS_DEBUG_MODE_ENABLED, false);
+            rerender(
+                <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, SidebarOrderedReportsContextProvider]}>
+                    <NavigationContainer ref={navigationRef}>
+                        <NavigatorTabBarVisibleContext.Provider value>
+                            <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.WORKSPACES} />
+                        </NavigatorTabBarVisibleContext.Provider>
+                    </NavigationContainer>
+                </ComposeProviders>,
+            );
+
+            // Then no placeholder space is reserved
+            expect(screen.queryByText("There's a billing problem with your subscription", {includeHiddenElements: true})).toBeNull();
+        });
+
         it('positions at sidebar width for settings tab', async () => {
             setMockFocusedTab(NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR);
 

@@ -4,6 +4,7 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import Header from '@components/Header';
 import HighlightableMenuItem from '@components/HighlightableMenuItem';
 import AccountAvatarButton from '@components/Navigation/AccountAvatarButton';
+import DebugTabViewPlaceholder from '@components/Navigation/DebugTabViewPlaceholder';
 import useFlatNavSidebarRowProps from '@components/Navigation/FlatNavigationBar/useFlatNavSidebarRowProps';
 import NavigationSectionHeader from '@components/Navigation/NavigationSectionHeader';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
@@ -399,6 +400,7 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
                         </View>
                     </OfflineWithFeedback>
                 </ScrollView>
+                <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.WORKSPACES} />
             </FullPageNotFoundView>
         </ScreenWrapper>
     );

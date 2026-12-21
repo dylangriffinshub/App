@@ -1,8 +1,11 @@
 import {render, screen} from '@testing-library/react-native';
 
 import HighlightableMenuItem from '@components/HighlightableMenuItem';
+import DebugTabViewPlaceholder from '@components/Navigation/DebugTabViewPlaceholder';
 import NavigationSectionHeader from '@components/Navigation/NavigationSectionHeader';
+import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import ScrollView from '@components/ScrollView';
 
 import {openPolicyInitialPage} from '@libs/actions/Policy/Policy';
 
@@ -81,6 +84,7 @@ jest.mock('@components/BlockingViews/FullPageNotFoundView', () => (props: {child
 jest.mock('@components/Avatar/UserAvatar', () => jest.fn(() => null));
 jest.mock('@components/Avatar/WorkspaceAvatar', () => jest.fn(() => null));
 jest.mock('@components/Navigation/AccountAvatarButton', () => jest.fn(() => null));
+jest.mock('@components/Navigation/DebugTabViewPlaceholder', () => jest.fn(() => null));
 jest.mock('@components/HighlightableMenuItem', () => jest.fn());
 jest.mock('@components/Text', () => jest.fn(() => null));
 jest.mock('@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps', () => () => ({}));
@@ -185,5 +189,32 @@ describe('WorkspaceInitialPage', () => {
             {text: 'workspace.common.members', isSectionTitle: false},
             {text: 'workspace.common.rooms', isSectionTitle: false},
         ]);
+    });
+
+    it('renders DebugTabViewPlaceholder for Workspaces directly after ScrollView inside FullPageNotFoundView', () => {
+        // Given an admin of a minimal Track workspace
+        const policy = createMock<Policy>({
+            id: '1',
+            name: 'Track workspace',
+            type: CONST.POLICY.TYPE.TEAM,
+            role: CONST.POLICY.ROLE.ADMIN,
+        });
+        const props = createMock<React.ComponentProps<typeof WorkspaceInitialPage>>({policy, route: {params: {policyID: policy.id}}});
+
+        // When the Workspace menu renders
+        render(
+            <OnyxListItemProvider>
+                <WorkspaceInitialPage {...props} />
+            </OnyxListItemProvider>,
+        );
+
+        // Then the Workspaces placeholder sits immediately after ScrollView inside FullPageNotFoundView so it reserves banner space without scrolling or showing on NotFound
+        const fullPageProps = mockFullPageNotFoundView.mock.calls.at(-1)?.[0];
+        const children = React.Children.toArray(fullPageProps?.children).filter((child): child is React.ReactElement<{selectedTab?: string}> => React.isValidElement(child));
+        const scrollViewIndex = children.findIndex((child) => child.type === ScrollView);
+        const placeholderChild = children.at(scrollViewIndex + 1);
+        expect(scrollViewIndex).toBeGreaterThanOrEqual(0);
+        expect(placeholderChild?.type).toBe(DebugTabViewPlaceholder);
+        expect(placeholderChild?.props.selectedTab).toBe(NAVIGATION_TABS.WORKSPACES);
     });
 });
