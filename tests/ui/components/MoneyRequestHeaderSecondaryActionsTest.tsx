@@ -7,16 +7,20 @@ import useOnyx from '@hooks/useOnyx';
 
 import {navigateAwayFromDeletedLastExpenseReport} from '@libs/actions/IOU/DeleteMoneyRequest';
 import {deleteTrackExpense} from '@libs/actions/IOU/TrackExpense';
+import {setupMergeTransactionDataAndNavigate} from '@libs/actions/MergeTransaction';
+import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {getOriginalMessage} from '@libs/ReportActionsUtils';
 import {getSecondaryTransactionThreadActions} from '@libs/ReportSecondaryActionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import SCREENS from '@src/SCREENS';
 import type {Report, ReportAction, Transaction} from '@src/types/onyx';
 
 import type * as ReactNavigationNative from '@react-navigation/native';
 
+import {useRoute} from '@react-navigation/native';
 import React from 'react';
 
 import createRandomReportAction from '../../utils/collections/reportActions';
@@ -91,6 +95,16 @@ jest.mock('@hooks/useReportTransactionsCollection', () => ({
 jest.mock('@libs/actions/IOU/TrackExpense', () => ({
     __esModule: true,
     deleteTrackExpense: jest.fn(),
+}));
+
+jest.mock('@libs/actions/MergeTransaction', () => ({
+    __esModule: true,
+    setupMergeTransactionDataAndNavigate: jest.fn(),
+}));
+
+jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => ({
+    __esModule: true,
+    default: jest.fn(() => false),
 }));
 
 jest.mock('@libs/ReportSecondaryActionUtils', () => ({
@@ -209,5 +223,33 @@ describe('MoneyRequestHeaderSecondaryActions', () => {
         }).then(() => {
             expect(mockedDeleteTrackExpense).toHaveBeenCalledWith(expect.objectContaining({iouReportTransactions: Object.values(mockIouReportTransactionsByKey)}));
         });
+    });
+
+    it.each([false, true])('passes isOnSearch=%s when merging from SEARCH_REPORT (isSearchTopmostFullScreenRoute=%s)', async (isSearchTopmost) => {
+        jest.mocked(useRoute).mockReturnValue({key: 'search-report-route', name: SCREENS.RIGHT_MODAL.SEARCH_REPORT, params: {reportID: TEST_REPORT_ID}});
+        jest.mocked(isSearchTopmostFullScreenRoute).mockReturnValue(isSearchTopmost);
+        mockedGetSecondaryTransactionThreadActions.mockReturnValue([CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.MERGE]);
+
+        render(
+            <MoneyRequestHeaderSecondaryActions
+                reportID={TEST_REPORT_ID}
+                onBackButtonPress={() => {}}
+            />,
+        );
+
+        await act(async () => {
+            mockCapturedDropdownOptions.find((option) => option.value === CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.MERGE)?.onSelected();
+        });
+
+        expect(setupMergeTransactionDataAndNavigate).toHaveBeenCalledWith(
+            TEST_TRANSACTION_ID,
+            [transaction],
+            expect.any(Function),
+            expect.any(Function),
+            expect.any(Function),
+            [],
+            false,
+            isSearchTopmost,
+        );
     });
 });

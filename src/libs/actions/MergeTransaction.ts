@@ -83,17 +83,24 @@ const MERGE_TRANSACTION_DYNAMIC_PATHS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Navigating between merge-transaction steps can start from a URL that already ends with a
- * previous step's (self-contained) dynamic suffix, e.g. `merge/:transactionID/receipt`. Strip
- * it so the next step's suffix replaces it instead of stacking on top of it.
+ * Navigating between merge-transaction steps can start from a URL that already ends with one or more
+ * merge step dynamic suffixes (e.g. `merge/:transactionID/merge/:transactionID/details`). Strip all
+ * trailing merge suffixes so the next step replaces them instead of stacking or preserving stale merge params.
  */
 function getMergeTransactionBasePath(): string {
-    const activeRoute = Navigation.getActiveRoute();
-    const match = findAllMatchingDynamicSuffixes(activeRoute).find((candidate) => MERGE_TRANSACTION_DYNAMIC_PATHS.has(candidate.pattern));
-    if (!match) {
-        return activeRoute;
+    let basePath = Navigation.getActiveRoute();
+    while (basePath) {
+        const match = findAllMatchingDynamicSuffixes(basePath).find((candidate) => MERGE_TRANSACTION_DYNAMIC_PATHS.has(candidate.pattern));
+        if (!match) {
+            break;
+        }
+        const strippedPath = getPathWithoutDynamicSuffix(match.pathUsedForMatching, match.actualSuffix, match.pattern);
+        if (!strippedPath || strippedPath === basePath) {
+            break;
+        }
+        basePath = strippedPath;
     }
-    return getPathWithoutDynamicSuffix(match.pathUsedForMatching, match.actualSuffix, match.pattern) || activeRoute;
+    return basePath;
 }
 
 function setupMergeTransactionDataAndNavigate(
@@ -874,4 +881,12 @@ function mergeTransactionRequest({
     API.write(WRITE_COMMANDS.MERGE_TRANSACTION, params, {optimisticData, failureData, successData});
 }
 
-export {areTransactionsEligibleForMerge, setupMergeTransactionData, setupMergeTransactionDataAndNavigate, setMergeTransactionKey, getTransactionsForMerging, mergeTransactionRequest};
+export {
+    areTransactionsEligibleForMerge,
+    getMergeTransactionBasePath,
+    setupMergeTransactionData,
+    setupMergeTransactionDataAndNavigate,
+    setMergeTransactionKey,
+    getTransactionsForMerging,
+    mergeTransactionRequest,
+};

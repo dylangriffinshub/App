@@ -57,7 +57,7 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
     const [isMergingExpenses, setIsMergingExpenses] = useState(false);
     const [mergeErrorMessage, setMergeErrorMessage] = useState('');
 
-    const {transactionID, isOnSearch} = route.params;
+    const {transactionID} = route.params;
     const [mergeTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${getNonEmptyStringOnyxID(transactionID)}`);
     const {targetTransaction, sourceTransaction, targetTransactionReport, targetTransactionPolicy} = useMergeTransactions({mergeTransaction});
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
@@ -177,7 +177,9 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
         const searchReportIDToOpen = targetTransactionThreadReportID ?? reportIDToDismiss;
 
         // In search, dismiss the merge modal and reopen the expense in the RHP.
-        if ((isOnSearch || isSearchTopmostFullScreenRoute()) && searchReportIDToOpen) {
+        // Trust the live topmost fullscreen tab instead of the route's isOnSearch param:
+        // SEARCH_REPORT also opens over Inbox/Home, and stacked merge steps can preserve a stale isOnSearch query param.
+        if (isSearchTopmostFullScreenRoute() && searchReportIDToOpen) {
             if (targetTransaction.reportID === mergeTransaction.reportID) {
                 // Only keep the RHP underneath if it belongs to the target. A swapped merge (e.g. cash into a
                 // card/split expense) leaves the source's report underneath, so fall through to the full dismiss.
