@@ -37,7 +37,7 @@ import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {RightModalNavigatorParamList} from '@libs/Navigation/types';
 import {getIOUActionForTransactionID, getReportAction} from '@libs/ReportActionsUtils';
 import {getReportName} from '@libs/ReportNameUtils';
-import {isMoneyRequestReportPendingDeletion, isValidReportIDFromPath} from '@libs/ReportUtils';
+import {isMoneyRequestReportPendingDeletion, isReportPendingDelete, isValidReportIDFromPath} from '@libs/ReportUtils';
 import {isTransactionEntry} from '@libs/SearchUIUtils';
 import {logReceiptNotFound} from '@libs/telemetry/ReceiptObservability';
 import {cancelSendMessageSpansForReport} from '@libs/telemetry/sendMessageSpans';
@@ -354,7 +354,8 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
         activeTransactionsCount = reportTransactions.filter((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length;
     }
     const hasAnyTransactions = reportTransactions.length > 0 || shouldUseSnapshotTransaction;
-    const wereAllTransactionsDeleted = hasAnyTransactions && activeTransactionsCount === 0;
+    // Moving all active expenses off a report that still has an offline-deleted expense leaves a live empty report, not a deleted one.
+    const wereAllTransactionsDeleted = hasAnyTransactions && activeTransactionsCount === 0 && (!reportID || isReportPendingDelete(report));
 
     const isBillHidden = shouldHideBillReport(report?.type, isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY));
     const shouldShowAccessErrorPage: boolean =

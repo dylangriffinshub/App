@@ -25,7 +25,7 @@ import {
     updateOptimisticParentReportAction,
 } from '@libs/ReportUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
-import {getAmount, getCurrency, hasNonReimbursableTransactions as hasNonReimbursableTransactionsTransactionUtils, isOnHold} from '@libs/TransactionUtils';
+import {getAmount, getCurrency, hasNonReimbursableTransactions as hasNonReimbursableTransactionsTransactionUtils, isOnHold, isTransactionPendingDelete} from '@libs/TransactionUtils';
 import {removeTransactionFromDuplicateTransactionViolation} from '@libs/TransactionUtils/duplicates';
 
 import {clearByKey as clearPdfByOnyxKey} from '@userActions/CachedPDFPaths';
@@ -177,7 +177,10 @@ function prepareToCleanUpMoneyRequest({
     // If we are deleting the last transaction on a report, then delete the report too
     // Bulk delete calls this once per transaction with a growing pending list, so look the IDs up in a Set
     const transactionIDsPendingDeletionSet = transactionIDsPendingDeletion ? new Set(transactionIDsPendingDeletion) : undefined;
-    const shouldDeleteIOUReport = iouReportTransactions.filter((trans) => !transactionIDsPendingDeletionSet?.has(trans.transactionID)).length === 1;
+    // Exclude expenses already pending deletion from earlier offline calls so deleting the last active expense still marks the report pending deletion.
+    const shouldDeleteIOUReport =
+        iouReportTransactions.filter((trans) => trans.transactionID === transactionID || (!transactionIDsPendingDeletionSet?.has(trans.transactionID) && !isTransactionPendingDelete(trans)))
+            .length === 1;
 
     const iouReportActions = allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`];
     if (shouldDeleteIOUReport) {

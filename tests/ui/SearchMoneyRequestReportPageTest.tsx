@@ -544,3 +544,81 @@ describe('SearchMoneyRequestReportPage not-found telemetry', () => {
         logSpy.mockRestore();
     });
 });
+
+describe('SearchMoneyRequestReportPage offline pending-delete report access', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+
+        setUpDefaultMocks();
+        mockUseNetwork.mockReturnValue({isOffline: true});
+    });
+
+    afterEach(async () => {
+        await waitForBatchedUpdatesWithAct();
+        await Onyx.clear();
+    });
+
+    function getNotFoundLogCalls(logSpy: jest.SpyInstance<void, Parameters<typeof Log.info>>) {
+        return logSpy.mock.calls.filter(([message]) => message === '[SearchMoneyRequestReportPage] Displaying NotFound Page');
+    }
+
+    it('keeps a live report accessible offline when only a pending-delete expense remains after moving the others away', async () => {
+        // Given a live expense report offline whose only remaining transaction is pending deletion
+        const logSpy = jest.spyOn(Log, 'info');
+        const deletedTransaction = buildTransaction('deletedTxn', REPORT_ID, {
+            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+        });
+
+        // When the report page renders after the remaining active expenses were moved to another report
+        renderPage({
+            allReportTransactions: {[deletedTransaction.transactionID]: deletedTransaction},
+            report: mockReport,
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the report stays open instead of showing the not-found page
+        expect(getNotFoundLogCalls(logSpy)).toHaveLength(0);
+        logSpy.mockRestore();
+    });
+
+    it.each([
+        {
+            caseName: 'report pendingFields.preview is delete',
+            report: {...mockReport, pendingFields: {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+            allReportTransactions: {deletedTxn: buildTransaction('deletedTxn', REPORT_ID, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE})},
+            snapshotData: undefined,
+        },
+        {
+            caseName: 'report pendingAction is delete',
+            report: {...mockReport, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            allReportTransactions: {deletedTxn: buildTransaction('deletedTxn', REPORT_ID, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE})},
+            snapshotData: undefined,
+        },
+        {
+            caseName: 'deleteMoneyRequest cleared reportID and marked preview delete',
+            report: {...mockReport, reportID: undefined, pendingFields: {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}} as unknown as OnyxTypes.Report,
+            allReportTransactions: {deletedTxn: buildTransaction('deletedTxn', REPORT_ID, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE})},
+            snapshotData: undefined,
+        },
+        {
+            caseName: 'report is missing and snapshot transaction is pending deletion',
+            report: undefined,
+            allReportTransactions: {} as Record<string, OnyxTypes.Transaction>,
+            snapshotData: {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}deletedTxn`]: buildTransaction('deletedTxn', REPORT_ID, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}),
+            },
+        },
+    ])('shows the not-found page when only pending-delete expenses remain and $caseName', async ({report, allReportTransactions, snapshotData}) => {
+        const logSpy = jest.spyOn(Log, 'info');
+
+        renderPage({report, allReportTransactions, snapshotData});
+        await waitForBatchedUpdatesWithAct();
+
+        expect(getNotFoundLogCalls(logSpy).length).toBeGreaterThan(0);
+        logSpy.mockRestore();
+    });
+});

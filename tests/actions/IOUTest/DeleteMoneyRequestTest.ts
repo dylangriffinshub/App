@@ -1952,6 +1952,96 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             expect(reportActions?.[commentAction.reportActionID]?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).toBe(shouldDeleteReport);
             mockFetch?.resume?.();
         });
+
+        it('marks the report pending deletion when deleting the last active expense offline after earlier pending deletes', async () => {
+            // Given an expense report where t1 was already deleted offline in a prior call and t2, t3 are still active
+            const expenseReport: Report = {...createRandomReport(22, undefined), type: CONST.REPORT.TYPE.EXPENSE, total: 20, currency: CONST.CURRENCY.USD};
+            const transaction1: Transaction = {
+                ...createRandomTransaction(1),
+                transactionID: 'seq-t1',
+                amount: 10,
+                currency: CONST.CURRENCY.USD,
+                reportID: expenseReport.reportID,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            };
+            const transaction2: Transaction = {
+                ...createRandomTransaction(2),
+                transactionID: 'seq-t2',
+                amount: 10,
+                currency: CONST.CURRENCY.USD,
+                reportID: expenseReport.reportID,
+            };
+            const transaction3: Transaction = {
+                ...createRandomTransaction(3),
+                transactionID: 'seq-t3',
+                amount: 10,
+                currency: CONST.CURRENCY.USD,
+                reportID: expenseReport.reportID,
+            };
+
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction1.transactionID}`, transaction1);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction2.transactionID}`, transaction2);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction3.transactionID}`, transaction3);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+            await waitForBatchedUpdates();
+            mockFetch?.pause?.();
+
+            // When t2 is deleted separately while t3 is still active
+            deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
+                transactionThreadReportActions: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactionID: transaction2.transactionID,
+                reportAction: undefined,
+                transactions: {},
+                violations: {},
+                iouReport: expenseReport,
+                iouReportTransactions: [transaction1, transaction2, transaction3],
+                chatReport: expenseReport,
+                transactionThreadReport: undefined,
+                transactionIDsPendingDeletion: [],
+                selectedTransactionIDs: [transaction2.transactionID],
+                allTransactionViolationsParam: {},
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                currentUserEmail: TEST_USER_LOGIN,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the report stays alive because t3 is still active
+            let updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            expect(updatedReport?.reportID).toBe(expenseReport.reportID);
+            expect(updatedReport?.pendingFields?.preview).not.toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+
+            // When t3 is then deleted in another separate call offline (now only t1 and t2 are pending deletion)
+            const pendingTransaction2: Transaction = {...transaction2, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
+            deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
+                transactionThreadReportActions: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactionID: transaction3.transactionID,
+                reportAction: undefined,
+                transactions: {},
+                violations: {},
+                iouReport: updatedReport,
+                iouReportTransactions: [transaction1, pendingTransaction2, transaction3],
+                chatReport: expenseReport,
+                transactionThreadReport: undefined,
+                transactionIDsPendingDeletion: [],
+                selectedTransactionIDs: [transaction3.transactionID],
+                allTransactionViolationsParam: {},
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                currentUserEmail: TEST_USER_LOGIN,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the report itself is marked pending deletion
+            updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            expect(updatedReport?.reportID).toBeFalsy();
+            expect(updatedReport?.pendingFields?.preview).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+            mockFetch?.resume?.();
+        });
     });
 
     describe('deleteMoneyRequest report preview message wording', () => {
