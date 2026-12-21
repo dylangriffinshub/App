@@ -16,6 +16,7 @@ import {isNumeric} from '@libs/ValidationUtils';
 import {setDraftValues} from '@userActions/FormActions';
 
 import CONST from '@src/CONST';
+import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 
 import type {ComponentRef} from 'react';
 import type {TextInputKeyPressEvent} from 'react-native';
@@ -29,6 +30,18 @@ import type {DateInputWithPickerProps} from './types';
 import DatePickerModal from './DatePickerModal';
 
 const PADDING_MODAL_DATE_PICKER = 8;
+const ANCHOR_ORIGIN_TOP: AnchorAlignment = {
+    horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
+    vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
+};
+const ANCHOR_ORIGIN_BOTTOM: AnchorAlignment = {
+    horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
+    vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.BOTTOM,
+};
+// CalendarPicker renders pt1 (4) + calendarHeader (50) + weekday row (45) + up to MAX_CALENDAR_PICKER_ROWS (6 * 45) + pb4 (16),
+// plus the popover container's 1px top and bottom borders (2). CONST.POPOVER_DATE_MAX_HEIGHT (366) underestimates that height.
+const CALENDAR_CHROME_HEIGHT = 4 + 50 + 16 + 2;
+const MAX_CALENDAR_POPOVER_HEIGHT = CALENDAR_CHROME_HEIGHT + (CONST.MAX_CALENDAR_PICKER_ROWS + 1) * CONST.CALENDAR_PICKER_DAY_HEIGHT;
 
 function DatePicker({
     defaultValue,
@@ -106,12 +119,15 @@ function DatePicker({
     const calculatePopoverPosition = useCallback(
         (onMeasured?: () => void) => {
             anchorRef.current?.measureInWindow((x, y, width, height) => {
-                const wouldExceedBottom = y + CONST.POPOVER_DATE_MAX_HEIGHT + PADDING_MODAL_DATE_PICKER > windowHeight;
-                setIsInverted(wouldExceedBottom);
+                // Account for the anchor's height, bottom/top window margins, and the full 6-row calendar height.
+                const spaceBelow = windowHeight - (y + height + PADDING_MODAL_DATE_PICKER) - PADDING_MODAL_DATE_PICKER;
+                const spaceAbove = y - PADDING_MODAL_DATE_PICKER - PADDING_MODAL_DATE_PICKER;
+                const shouldOpenAbove = spaceBelow < MAX_CALENDAR_POPOVER_HEIGHT && spaceAbove > spaceBelow;
+                setIsInverted(shouldOpenAbove);
 
                 setPopoverPosition({
                     horizontal: x + width,
-                    vertical: y + (wouldExceedBottom ? 0 : height + PADDING_MODAL_DATE_PICKER),
+                    vertical: shouldOpenAbove ? y - PADDING_MODAL_DATE_PICKER : y + height + PADDING_MODAL_DATE_PICKER,
                 });
 
                 onMeasured?.();
@@ -283,7 +299,11 @@ function DatePicker({
                 isVisible={isModalVisible}
                 onClose={closeDatePicker}
                 anchorPosition={popoverPosition}
+                anchorAlignment={isInverted ? ANCHOR_ORIGIN_BOTTOM : ANCHOR_ORIGIN_TOP}
                 shouldPositionFromTop={!isInverted}
+                shouldMeasureContentHeight={isModalVisible}
+                windowMargin={PADDING_MODAL_DATE_PICKER}
+                shouldSwitchPositionIfOverflow={false}
                 forwardedFSClass={calendarFSClass}
                 shouldCloseWhenBrowserNavigationChanged
                 shouldEnableMonthYearBackdropInNarrowPane={shouldEnableMonthYearBackdropInNarrowPane}
