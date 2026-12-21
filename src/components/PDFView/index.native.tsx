@@ -53,6 +53,7 @@ const LOADING_THUMBNAIL_WIDTH = 250;
 function PDFView({
     onToggleKeyboard,
     onLoadComplete,
+    onPDFPageCount,
     fileName,
     onPress,
     isFocused,
@@ -150,6 +151,7 @@ function PDFView({
         setShouldShowLoadingIndicator(false);
         setSuccessToLoadPDF(true);
         onLoadComplete(path);
+        onPDFPageCount?.(numberOfPages);
     };
 
     /**

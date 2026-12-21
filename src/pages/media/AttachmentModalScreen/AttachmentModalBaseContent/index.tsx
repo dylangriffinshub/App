@@ -86,6 +86,7 @@ function AttachmentModalBaseContent({
     customAttachmentContent,
     attachmentViewContainerStyles,
     attachmentOverlay,
+    onPDFPageCount,
     pdfRotation,
 }: AttachmentModalBaseContentProps) {
     const styles = useThemeStyles();
@@ -265,6 +266,7 @@ function AttachmentModalBaseContent({
                                 transaction={transaction}
                                 isUploaded={!isEmptyObject(report)}
                                 reportID={reportID ?? (!isEmptyObject(report) ? report.reportID : undefined)}
+                                onPDFPageCount={onPDFPageCount}
                                 rotation={pdfRotation}
                             />
                         </AttachmentCarouselPagerActionsContext.Provider>

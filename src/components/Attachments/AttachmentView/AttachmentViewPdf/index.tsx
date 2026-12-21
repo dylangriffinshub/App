@@ -12,6 +12,7 @@ function AttachmentViewPdf({
     onScaleChanged,
     onToggleKeyboard,
     onLoadComplete,
+    onPDFPageCount,
     style,
     isUsedInAttachmentModal,
     isUsedAsChatAttachment,
@@ -28,6 +29,7 @@ function AttachmentViewPdf({
             onScaleChanged={onScaleChanged}
             onToggleKeyboard={onToggleKeyboard}
             onLoadComplete={onLoadComplete}
+            onPDFPageCount={onPDFPageCount}
             isUsedInAttachmentModal={isUsedInAttachmentModal}
             isUsedAsChatAttachment={isUsedAsChatAttachment}
             onLoadError={onLoadError}

@@ -30,8 +30,8 @@ import type {ComponentRef, CSSProperties, ReactNode} from 'react';
 import type {LayoutChangeEvent} from 'react-native';
 
 import {authTokenSelector} from '@selectors/Session';
-import React, {useEffect, useRef, useState} from 'react';
-import {PDFPreviewer} from 'react-fast-pdf';
+import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
+import {pdfjs, PDFPreviewer} from 'react-fast-pdf';
 import {View} from 'react-native';
 import {useAnimatedReaction, useSharedValue} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
@@ -156,7 +156,20 @@ function MobilePDFGestureCanvas({children, onScaleChanged}: MobilePDFGestureCanv
     );
 }
 
-function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged, sourceURL, style, isUsedInAttachmentModal, isUsedAsChatAttachment, onLoadError, rotation}: PDFViewProps) {
+function PDFView({
+    onToggleKeyboard,
+    fileName,
+    onPress,
+    isFocused,
+    onScaleChanged,
+    sourceURL,
+    style,
+    isUsedInAttachmentModal,
+    isUsedAsChatAttachment,
+    onLoadError,
+    onPDFPageCount,
+    rotation,
+}: PDFViewProps) {
     const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -175,6 +188,43 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
     const containerRef = useRef<ComponentRef<typeof View>>(null);
     const httpHeaders = getAPIAuthorizationHeader(sourceURL, authToken);
     const documentOptions = httpHeaders ? {...PDF_DOCUMENT_OPTIONS, httpHeaders} : PDF_DOCUMENT_OPTIONS;
+    const hasPDFPageCount = !!onPDFPageCount;
+    const reportPDFPageCount = useEffectEvent((pageCount: number) => {
+        onPDFPageCount?.(pageCount);
+    });
+
+    // react-fast-pdf's PDFPreviewer does not expose onLoadSuccess or numPages, so read only the page count when requested.
+    useEffect(() => {
+        if (!hasPDFPageCount || !sourceURL) {
+            return;
+        }
+        let isCurrent = true;
+        let isDestroyed = false;
+        const headers = getAPIAuthorizationHeader(sourceURL, authToken);
+        const loadingTask = pdfjs.getDocument(headers ? {url: sourceURL, ...PDF_DOCUMENT_OPTIONS, httpHeaders: headers} : {url: sourceURL, ...PDF_DOCUMENT_OPTIONS});
+        const destroyTask = () => {
+            if (isDestroyed) {
+                return;
+            }
+            isDestroyed = true;
+            loadingTask.destroy().catch(() => {});
+        };
+        loadingTask.promise
+            .then((pdf) => {
+                if (!isCurrent) {
+                    return;
+                }
+                reportPDFPageCount(pdf.numPages);
+                destroyTask();
+            })
+            .catch(() => {
+                // Password-protected or unreadable PDFs simply omit the page count badge.
+            });
+        return () => {
+            isCurrent = false;
+            destroyTask();
+        };
+    }, [hasPDFPageCount, sourceURL, authToken]);
 
     /**
      * On small screens notify parent that the keyboard has opened or closed.

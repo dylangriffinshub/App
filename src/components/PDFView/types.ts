@@ -22,6 +22,9 @@ type PDFViewProps = {
     /** Handles load complete event in PDF component */
     onLoadComplete: (path: string) => void;
 
+    /** Callback invoked with the total page count of a loaded PDF */
+    onPDFPageCount?: (pageCount: number) => void;
+
     /** Should focus to the password input  */
     isFocused?: boolean;
 

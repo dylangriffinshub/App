@@ -69,6 +69,9 @@ type AttachmentViewProps = Attachment & {
     /** A callback when the PDF fails to load */
     onPDFLoadError?: () => void;
 
+    /** Callback invoked with the total page count of a loaded PDF */
+    onPDFPageCount?: (pageCount: number) => void;
+
     /** Extra styles to pass to View wrapper */
     containerStyles?: StyleProp<ViewStyle>;
 
@@ -120,6 +123,7 @@ function AttachmentView({
     containerStyles,
     onToggleKeyboard,
     onPDFLoadError: onPDFLoadErrorProp = () => {},
+    onPDFPageCount,
     isFocused,
     isUsedInAttachmentModal,
     isWorkspaceAvatar,
@@ -304,6 +308,7 @@ function AttachmentView({
                     onPress={onPress}
                     onToggleKeyboard={onToggleKeyboard}
                     onLoadComplete={onPDFLoadComplete}
+                    onPDFPageCount={onPDFPageCount}
                     style={isUsedInAttachmentModal ? styles.imageModalPDF : styles.flex1}
                     isUsedInAttachmentModal={isUsedInAttachmentModal}
                     isUsedAsChatAttachment={isUsedAsChatAttachment}

@@ -141,6 +141,9 @@ type AttachmentModalBaseContentProps = {
     /** Content drawn on top of the attachment, such as a page switcher */
     attachmentOverlay?: React.ReactNode;
 
+    /** Callback invoked with the total page count of a loaded PDF attachment */
+    onPDFPageCount?: (pageCount: number) => void;
+
     /** Controlled rotation angle for the PDF */
     pdfRotation?: RotationDegrees;
 };

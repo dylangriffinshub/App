@@ -1,4 +1,5 @@
 import ActivityIndicator from '@components/ActivityIndicator';
+import Badge from '@components/Badge';
 import Button from '@components/Button';
 import ImageLoadEventContext from '@components/ImageLoadEventContext';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -55,6 +56,7 @@ import {
     hasOdometerImageSource,
     hasReceipt,
     hasReceiptSource,
+    isMapBasedDistanceRequest,
     isOdometerDistanceRequest,
     isReceiptBeingScanned,
     isReceiptScanBlockingEdit,
@@ -77,7 +79,7 @@ import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {getParentReportActionSelector, transactionThreadReportIDSelector} from '@selectors/ReportAction';
 import {Str} from 'expensify-common';
 import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
-import {View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 
 import useDownloadAttachment from './hooks/useDownloadAttachment';
 
@@ -278,6 +280,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
 
     const {showConfirmModal} = useConfirmModal();
     const [pdfRotation, setPdfRotation] = useState<RotationDegrees>(0);
+    const [detectedPDF, setDetectedPDF] = useState<{source: string | undefined; pageCount: number}>({source: undefined, pageCount: 0});
     const [isRotating, setIsRotating] = useState(false);
     const [isCropping, setIsCropping] = useState(false);
     const [isCropSaving, setIsCropSaving] = useState(false);
@@ -852,17 +855,39 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
         );
     }
 
-    // Drawn on the photo, where the expense shows its page badge, so it doesn't take a row under the photo
-    const pageNavigatorOverlay =
-        isMultiPageDraftReceipt && !isCropping && !isTranslating && !translatedReceiptRows ? (
-            <ReceiptPageNavigatorOverlay
-                imageUri={typeof displayedImageUri === 'string' ? displayedImageUri : undefined}
-                page={pageIndex + 1}
-                pageCount={receiptPages.length}
-                isLoading={isRotating || isCropSaving}
-                onChangePage={(page) => setSelectedPageIndex(page - 1)}
-            />
-        ) : undefined;
+    const modalSource = addShownUpgradeFragment(source);
+    const modalSourceString = typeof modalSource === 'string' ? modalSource : undefined;
+    const storedPDFPageCount = transaction?.receipt?.pageCount ?? 0;
+    const isMapDistanceRequest = isMapBasedDistanceRequest(transaction);
+    const detectedPDFPageCount = detectedPDF.source === modalSourceString ? detectedPDF.pageCount : 0;
+    const pdfPageCount = storedPDFPageCount || detectedPDFPageCount;
+    const shouldDetectPDFPageCount = isPDF && !storedPDFPageCount && !isMapDistanceRequest;
+    const shouldShowPDFPageCount = isPDF && pdfPageCount > 1 && !isMapDistanceRequest && !isCropping && !isTranslating && !translatedReceiptRows;
+
+    let attachmentOverlay: React.ReactNode;
+    if (!isCropping && !isTranslating && !translatedReceiptRows) {
+        if (isMultiPageDraftReceipt) {
+            attachmentOverlay = (
+                <ReceiptPageNavigatorOverlay
+                    imageUri={typeof displayedImageUri === 'string' ? displayedImageUri : undefined}
+                    page={pageIndex + 1}
+                    pageCount={receiptPages.length}
+                    isLoading={isRotating || isCropSaving}
+                    onChangePage={(page) => setSelectedPageIndex(page - 1)}
+                />
+            );
+        } else if (shouldShowPDFPageCount) {
+            // Drawn in the same inset corner as photo receipts so the PDF viewer shows "Page 1 of N" consistently
+            attachmentOverlay = (
+                <View style={[StyleSheet.absoluteFill, styles.mv5, styles.mh2, styles.pointerEventsBoxNone]}>
+                    <Badge
+                        text={translate('receipt.pageCount', {page: CONST.RECEIPT.FIRST_PDF_PAGE, pageCount: pdfPageCount})}
+                        badgeStyles={[styles.receiptPageCountBadge, styles.pointerEventsNone]}
+                    />
+                </View>
+            );
+        }
+    }
 
     let customAttachmentContent;
     if (translatedReceiptRows && !isCropping) {
@@ -890,7 +915,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     }
 
     const contentProps: AttachmentModalBaseContentProps = {
-        source: addShownUpgradeFragment(source),
+        source: modalSource,
         originalFileName,
         report,
         headerTitle,
@@ -909,7 +934,8 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
         customAttachmentContent,
         // ReceiptPageNavigatorOverlay insets itself by the same padding to find the photo
         attachmentViewContainerStyles: [styles.pv5, styles.ph2],
-        attachmentOverlay: pageNavigatorOverlay,
+        attachmentOverlay,
+        onPDFPageCount: shouldDetectPDFPageCount ? (pageCount) => setDetectedPDF({source: modalSourceString, pageCount}) : undefined,
         fallbackSource: expensifyIcons.AttachmentNotFound,
     };
 
