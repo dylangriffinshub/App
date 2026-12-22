@@ -9,16 +9,27 @@ import {useEffect, useState} from 'react';
  * Initializes as undefined so the first debounce cycle must complete before
  * `value === debouncedValue` can be true. This prevents false positives
  * on mount when using the hook to detect typing pauses.
+ *
+ * Pass `isEnabled = false` to skip scheduling timers and clear any previously
+ * debounced value until debouncing is needed again.
  */
-function useDebouncedValue<T>(value: T, delay: number = CONST.TIMING.USE_DEBOUNCED_STATE_DELAY): T {
+function useDebouncedValue<T>(value: T, delay: number = CONST.TIMING.USE_DEBOUNCED_STATE_DELAY, isEnabled = true): T {
     const [debouncedValue, setDebouncedValue] = useState<T | undefined>(undefined);
 
+    if (!isEnabled && debouncedValue !== undefined) {
+        setDebouncedValue(undefined);
+    }
+
     useEffect(() => {
+        if (!isEnabled) {
+            return;
+        }
+
         const timer = setTimeout(() => setDebouncedValue(value), delay);
         return () => clearTimeout(timer);
-    }, [value, delay]);
+    }, [value, delay, isEnabled]);
 
-    return debouncedValue as T;
+    return (isEnabled ? debouncedValue : undefined) as T;
 }
 
 export default useDebouncedValue;

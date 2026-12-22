@@ -11,7 +11,7 @@ import useDebouncedValue from './useDebouncedValue';
  * On native, announcements are made programmatically via AccessibilityInfo.
  */
 function useDebouncedAccessibilityAnnouncement(message: string, shouldAnnounce: boolean, searchValue: string) {
-    const debouncedSearchValue = useDebouncedValue(searchValue, CONST.TIMING.ACCESSIBILITY_ANNOUNCEMENT_DEBOUNCE_TIME);
+    const debouncedSearchValue = useDebouncedValue(searchValue, CONST.TIMING.ACCESSIBILITY_ANNOUNCEMENT_DEBOUNCE_TIME, shouldAnnounce);
     const hasFinishedTyping = searchValue === debouncedSearchValue;
     const shouldAnnounceNow = shouldAnnounce && hasFinishedTyping;
 

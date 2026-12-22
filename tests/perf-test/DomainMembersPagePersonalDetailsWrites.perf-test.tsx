@@ -17,6 +17,7 @@ import type {DomainSplitNavigatorParamList} from '@navigation/types';
 import DomainMembersPage from '@pages/domain/Members/DomainMembersPage';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type {PersonalDetailsList} from '@src/types/onyx/PersonalDetails';
@@ -24,8 +25,8 @@ import type {PersonalDetailsList} from '@src/types/onyx/PersonalDetails';
 import type ReactNative from 'react-native';
 
 import {PortalProvider} from '@gorhom/portal';
-import {NavigationContainer} from '@react-navigation/native';
-import React, {Profiler} from 'react';
+import {NavigationContainer, NavigationContext} from '@react-navigation/native';
+import React, {Profiler, useEffect, useMemo, useRef} from 'react';
 import Onyx from 'react-native-onyx';
 import {measureRenders} from 'reassure';
 
@@ -74,21 +75,62 @@ function buildDomainData(): {sharedMembers: Record<string, 'read'>; personalDeta
     return {sharedMembers, personalDetails};
 }
 
+type DomainMembersNavigation = React.ComponentProps<typeof DomainMembersPage>['navigation'];
+type TransitionEndListener = (event: {type: 'transitionEnd'; data: {closing: boolean}}) => void;
+
 let pageCommitCount = 0;
+let triggerTransitionEnd: (() => void) | undefined;
 
 function ProfiledDomainMembersPage(props: React.ComponentProps<typeof DomainMembersPage>) {
+    const transitionEndListenersRef = useRef(new Set<TransitionEndListener>());
+    const navigation = useMemo<DomainMembersNavigation>(() => {
+        const originalAddListener = props.navigation.addListener.bind(props.navigation);
+        const addListener: DomainMembersNavigation['addListener'] = (eventType, callback) => {
+            const unsubscribe = originalAddListener(eventType, callback);
+            if (eventType !== 'transitionEnd') {
+                return unsubscribe;
+            }
+            const transitionEndListener: TransitionEndListener = (event) => {
+                Reflect.apply(callback, undefined, [event]);
+            };
+            transitionEndListenersRef.current.add(transitionEndListener);
+            return () => {
+                transitionEndListenersRef.current.delete(transitionEndListener);
+                unsubscribe();
+            };
+        };
+
+        return {
+            ...props.navigation,
+            addListener,
+        };
+    }, [props.navigation]);
+
+    useEffect(() => {
+        triggerTransitionEnd = () => {
+            for (const listener of transitionEndListenersRef.current) {
+                listener({type: 'transitionEnd', data: {closing: false}});
+            }
+        };
+        return () => {
+            triggerTransitionEnd = undefined;
+        };
+    }, []);
+
     return (
-        <Profiler
-            id="DomainMembersPage"
-            onRender={() => {
-                pageCommitCount++;
-            }}
-        >
-            <DomainMembersPage
-                route={props.route}
-                navigation={props.navigation}
-            />
-        </Profiler>
+        <NavigationContext.Provider value={navigation}>
+            <Profiler
+                id="DomainMembersPage"
+                onRender={() => {
+                    pageCommitCount++;
+                }}
+            >
+                <DomainMembersPage
+                    route={props.route}
+                    navigation={navigation}
+                />
+            </Profiler>
+        </NavigationContext.Provider>
     );
 }
 
@@ -137,8 +179,10 @@ const renameUnrelatedUser = async () => {
     run++;
 };
 
+// Load translations before the first render so async locale loading cannot commit inside the write window
 beforeAll(() => {
     Onyx.init({keys: ONYXKEYS});
+    return IntlStore.load(CONST.LOCALES.EN);
 });
 
 beforeEach(async () => {
@@ -173,6 +217,11 @@ test('[DomainMembersPage] should not re-render the members page when a user outs
 
         // And the list has finished its follow-up commits, so they don't count as caused by the writes
         await waitForBatchedUpdatesWithAct();
+
+        // And ScreenWrapper has finished its entry transition, since Jest never emits transitionEnd and its 1s fallback could land mid-write
+        await act(async () => {
+            triggerTransitionEnd?.();
+        });
 
         // When a user who is not a domain member is renamed 10 times
         const pageCommitCountBeforeWrites = pageCommitCount;
