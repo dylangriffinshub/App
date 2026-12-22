@@ -16,25 +16,25 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import Navigation from '@navigation/Navigation';
 
 import {createWorkspaceWithPolicyDraft} from '@userActions/Policy/CreateWorkspaceFlow';
-import {generateDefaultWorkspaceName, generatePolicyID} from '@userActions/Policy/PolicyDraft';
+import {generateDefaultWorkspaceName} from '@userActions/Policy/PolicyDraft';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
 import {hasSeenTourSelector} from '@selectors/Onboarding';
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 
 import UpgradeConfirmation from './UpgradeConfirmation';
 import UpgradeIntro from './UpgradeIntro';
-
-const policyID = generatePolicyID();
 
 function PersonalCardUpgradePage() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
-    const [isUpgraded, setIsUpgraded] = useState(false);
+    const [createdPolicyID, setCreatedPolicyID] = useState<string>();
+    const isCreatingRef = useRef(false);
+    const isUpgraded = !!createdPolicyID;
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [isSelfTourViewed] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
@@ -49,13 +49,16 @@ function PersonalCardUpgradePage() {
     const lastWorkspaceNumber = useLastWorkspaceNumber();
 
     const onUpgrade = () => {
-        createWorkspaceWithPolicyDraft({
+        if (isCreatingRef.current) {
+            return;
+        }
+        isCreatingRef.current = true;
+        const newPolicyID = createWorkspaceWithPolicyDraft({
             introSelected,
             policyName: generateDefaultWorkspaceName(email, displayName, lastWorkspaceNumber, translate),
             currency: currentUserPersonalDetails.localCurrencyCode ?? CONST.CURRENCY.USD,
             transitionFromOldDot: false,
             makeMeAdmin: false,
-            policyID,
             activePolicy,
             conciergeChat,
             currentUserAccountIDParam: accountID,
@@ -66,7 +69,7 @@ function PersonalCardUpgradePage() {
             delegateAccountID,
             hasOwnedPaidPolicy,
         });
-        setIsUpgraded(true);
+        setCreatedPolicyID(newPolicyID);
     };
 
     const addPersonalCard = () => {
@@ -74,8 +77,11 @@ function PersonalCardUpgradePage() {
     };
 
     const addCompanyCard = () => {
+        if (!createdPolicyID) {
+            return;
+        }
         Navigation.closeRHPFlow();
-        Navigation.navigate(ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(policyID));
+        Navigation.navigate(ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(createdPolicyID));
     };
 
     return (

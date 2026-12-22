@@ -138,7 +138,7 @@ function createWorkspaceWithPolicyDraftAndNavigateToIt(params: CreateWorkspaceWi
     });
 }
 
-function createWorkspaceWithPolicyDraft(params: CreateWorkspaceWithPolicyDraftParams) {
+function createWorkspaceWithPolicyDraft(params: CreateWorkspaceWithPolicyDraftParams): string {
     const {
         introSelected,
         policyName,
@@ -157,18 +157,19 @@ function createWorkspaceWithPolicyDraft(params: CreateWorkspaceWithPolicyDraftPa
         hasOwnedPaidPolicy,
     } = params;
 
+    const policyIDWithDefault = policyID || generatePolicyID();
     createDraftInitialWorkspace({
         introSelected,
         workspaceName: policyName,
         currentUserAccountID: currentUserAccountIDParam,
         currentUserEmail: currentUserEmailParam,
         currency,
-        policyID,
+        policyID: policyIDWithDefault,
         makeMeAdmin,
         file,
     });
     savePolicyDraftByNewWorkspace({
-        policyID,
+        policyID: policyIDWithDefault,
         policyName,
         makeMeAdmin,
         currency,
@@ -184,6 +185,8 @@ function createWorkspaceWithPolicyDraft(params: CreateWorkspaceWithPolicyDraftPa
         delegateAccountID,
         hasOwnedPaidPolicy,
     });
+
+    return policyIDWithDefault;
 }
 
 type SavePolicyDraftByNewWorkspaceParams = {

@@ -121,6 +121,22 @@ describe('actions/Policy/CreateWorkspaceFlow', () => {
         expect(createWorkspace).toHaveBeenCalledWith(expect.objectContaining({engagementChoice: CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE}));
     });
 
+    it('createWorkspaceWithPolicyDraft generates a shared policy ID and returns it when policyID is omitted or empty', () => {
+        const returnedForOmitted = createWorkspaceWithPolicyDraft({...baseParams, policyID: undefined});
+
+        expect(returnedForOmitted).toBe('generated-policy-id');
+        expect(createDraftInitialWorkspace).toHaveBeenCalledWith(expect.objectContaining({workspaceName: 'Acme', policyID: 'generated-policy-id'}));
+        expect(createWorkspace).toHaveBeenCalledWith(expect.objectContaining({policyID: 'generated-policy-id', policyName: 'Acme'}));
+
+        jest.clearAllMocks();
+
+        const returnedForEmpty = createWorkspaceWithPolicyDraft({...baseParams, policyID: ''});
+
+        expect(returnedForEmpty).toBe('generated-policy-id');
+        expect(createDraftInitialWorkspace).toHaveBeenCalledWith(expect.objectContaining({workspaceName: 'Acme', policyID: 'generated-policy-id'}));
+        expect(createWorkspace).toHaveBeenCalledWith(expect.objectContaining({policyID: 'generated-policy-id', policyName: 'Acme'}));
+    });
+
     it('setUpPoliciesAndNavigate does nothing without an exitTo in the url', () => {
         // Given a sign-in url that carries no exitTo query param
         jest.mocked(getCurrentUrl).mockReturnValue('https://new.expensify.com/home');
