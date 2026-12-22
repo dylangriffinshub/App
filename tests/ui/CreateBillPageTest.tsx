@@ -5,6 +5,9 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
 
+import * as BillPayActions from '@libs/actions/BillPay';
+import Navigation from '@libs/Navigation/Navigation';
+
 import CreateBillPage from '@pages/bills/CreateBillPage';
 
 import CONST from '@src/CONST';
@@ -58,6 +61,10 @@ describe('CreateBillPage', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
     it('renders the technical contact name and email in the To row', async () => {
         // Given a policy admin whose domain has a technical contact with personal details
         // When the Create bill page renders
@@ -92,5 +99,66 @@ describe('CreateBillPage', () => {
         expect(screen.getByText('Invalid amount')).toBeOnTheScreen();
         expect(screen.getByText('Please enter a valid email address')).toBeOnTheScreen();
         expect(screen.getAllByText('This field is required')).toHaveLength(1);
+    });
+
+    it.each([
+        {label: 'reserved Expense value', merchant: CONST.TRANSACTION.DEFAULT_MERCHANT, expectedError: 'Please enter a valid merchant'},
+        {label: 'reserved (none) value', merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT, expectedError: 'Please enter a valid merchant'},
+        {label: 'reserved Expense value with surrounding whitespace', merchant: `  ${CONST.TRANSACTION.DEFAULT_MERCHANT}  `, expectedError: 'Please enter a valid merchant'},
+        {label: 'reserved (none) value with surrounding whitespace', merchant: `  ${CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT}  `, expectedError: 'Please enter a valid merchant'},
+        {label: 'whitespace-only merchant', merchant: '   ', expectedError: 'This field is required'},
+        {
+            label: 'merchant exceeding max byte length',
+            merchant: 'a'.repeat(CONST.MERCHANT_NAME_MAX_BYTES + 1),
+            expectedError: `Character limit exceeded (${CONST.MERCHANT_NAME_MAX_BYTES + 1}/${CONST.MERCHANT_NAME_MAX_BYTES})`,
+        },
+        {
+            label: 'multibyte merchant exceeding max byte length',
+            merchant: '€'.repeat(86),
+            expectedError: `Character limit exceeded (258/${CONST.MERCHANT_NAME_MAX_BYTES})`,
+        },
+    ])('rejects invalid merchant input ($label) and blocks bill creation', async ({merchant, expectedError}) => {
+        const createBillSpy = jest.spyOn(BillPayActions, 'createBill').mockReturnValue('new-bill-report-id');
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+
+        // Given the Create bill page with valid amount and vendor email
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.changeText(screen.getByLabelText('Amount'), '125');
+        fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@vendor.com');
+
+        // When the user enters an invalid merchant and presses Create bill
+        fireEvent.changeText(screen.getByLabelText('Merchant'), merchant);
+        fireEvent.press(screen.getByRole('button', {name: 'Create bill'}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the shared merchant validation error is shown and neither bill creation nor navigation runs
+        expect(screen.getByText(expectedError)).toBeOnTheScreen();
+        expect(createBillSpy).not.toHaveBeenCalled();
+        expect(dismissModalSpy).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {merchant: '  Acme Corp  ', expectedMerchant: 'Acme Corp'},
+        {merchant: 'none', expectedMerchant: 'none'},
+    ])('allows ordinary merchant "$merchant" and submits trimmed value', async ({merchant, expectedMerchant}) => {
+        const createBillSpy = jest.spyOn(BillPayActions, 'createBill').mockReturnValue('new-bill-report-id');
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+
+        // Given the Create bill page with valid amount, vendor email, and ordinary merchant
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.changeText(screen.getByLabelText('Amount'), '125');
+        fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@vendor.com');
+        fireEvent.changeText(screen.getByLabelText('Merchant'), merchant);
+
+        // When the user submits the bill
+        fireEvent.press(screen.getByRole('button', {name: 'Create bill'}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the bill is created with the trimmed merchant and navigation dismisses to the new report
+        expect(screen.queryByText('Please enter a valid merchant')).not.toBeOnTheScreen();
+        expect(createBillSpy).toHaveBeenCalledWith(expect.objectContaining({merchant: expectedMerchant}));
+        expect(dismissModalSpy).toHaveBeenCalledWith({reportID: 'new-bill-report-id'});
     });
 });
