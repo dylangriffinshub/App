@@ -36,6 +36,7 @@ import useWorkspacesTabIndicatorStatus from '@hooks/useWorkspacesTabIndicatorSta
 
 import isHTMLElement from '@libs/isHTMLElement';
 import {setIsSearchTabHovered} from '@libs/Navigation/helpers/searchTabPreloadStore';
+import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 
 import useCreateMenuVisibility from '@pages/inbox/sidebar/FABPopoverContent/useCreateMenuVisibility';
 import useAccessibleDashboards from '@pages/Insights/useAccessibleDashboards';
@@ -70,7 +71,7 @@ type FlatNavigationBarProps = {
 /** Wide-layout left navigation that lists every top-level destination as a full-width row, with Account at the bottom. */
 function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
     const styles = useThemeStyles();
-    const {translate} = useLocalize();
+    const {translate, formatPhoneNumber} = useLocalize();
     const [isDebugModeEnabled] = useOnyx(ONYXKEYS.IS_DEBUG_MODE_ENABLED);
     const icons = useMemoizedLazyExpensifyIcons(['Home', 'Inbox', 'PieChart', 'Buildings']);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
@@ -178,7 +179,12 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
         endPeekIfPointerAndFocusLeft();
     };
 
-    const accountLabel = currentUserPersonalDetails.displayName ? currentUserPersonalDetails.displayName : translate('initialSettingsPage.account');
+    const accountLabel = temporaryGetDisplayNameOrDefault({
+        passedPersonalDetails: currentUserPersonalDetails,
+        defaultValue: translate('initialSettingsPage.account'),
+        shouldFallbackToHidden: false,
+        formatPhoneNumber,
+    });
 
     return (
         <PeekSurfaceContext.Provider value={{holdPeekUntilMenuCloses, endPeekIfPointerLeft}}>

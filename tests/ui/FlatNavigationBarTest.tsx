@@ -1067,4 +1067,113 @@ describe('FlatNavigationBar', () => {
         expect(signOutAndRedirectToSignIn).toHaveBeenCalledTimes(1);
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
+
+    describe('Account row label', () => {
+        it('formats an E.164 SMS login displayName internationally when outside the user region without exposing @expensify.sms', async () => {
+            const smsLogin = '+60127938373@expensify.sms';
+            await Onyx.set(ONYXKEYS.COUNTRY_CODE, 1);
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: smsLogin});
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: smsLogin, displayName: smsLogin},
+            });
+
+            renderBar(NAVIGATION_TABS.HOME);
+            await waitForBatchedUpdatesWithAct();
+
+            const accountRow = getRow(`+60 12-793 8373, My settings. ${REVIEW_REQUIRED_SUFFIX}`);
+            expect(within(accountRow).getByText('+60 12-793 8373')).toBeOnTheScreen();
+            expect(screen.queryByText(/@expensify\.sms/)).toBeNull();
+        });
+
+        it('formats an E.164 SMS login displayName nationally when inside the user region', async () => {
+            const smsLogin = '+60127938373@expensify.sms';
+            await Onyx.set(ONYXKEYS.COUNTRY_CODE, 60);
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: smsLogin});
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: smsLogin, displayName: smsLogin},
+            });
+
+            renderBar(NAVIGATION_TABS.HOME);
+            await waitForBatchedUpdatesWithAct();
+
+            const accountRow = getRow(`012-793 8373, My settings. ${REVIEW_REQUIRED_SUFFIX}`);
+            expect(within(accountRow).getByText('012-793 8373')).toBeOnTheScreen();
+            expect(screen.queryByText(/@expensify\.sms/)).toBeNull();
+        });
+
+        it('strips @expensify.sms from a non-E.164 SMS login displayName matching login', async () => {
+            const smsLogin = '60127938373@expensify.sms';
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: smsLogin});
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: smsLogin, displayName: smsLogin},
+            });
+
+            renderBar(NAVIGATION_TABS.HOME);
+            await waitForBatchedUpdatesWithAct();
+
+            const accountRow = getRow(`60127938373, My settings. ${REVIEW_REQUIRED_SUFFIX}`);
+            expect(within(accountRow).getByText('60127938373')).toBeOnTheScreen();
+            expect(screen.queryByText(/@expensify\.sms/)).toBeNull();
+        });
+
+        it('strips the merged-account prefix before formatting a default SMS login displayName', async () => {
+            const smsLogin = '+60127938373@expensify.sms';
+            await Onyx.set(ONYXKEYS.COUNTRY_CODE, 1);
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: smsLogin});
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: smsLogin, displayName: `MERGED_99@${smsLogin}`},
+            });
+
+            renderBar(NAVIGATION_TABS.HOME);
+            await waitForBatchedUpdatesWithAct();
+
+            const accountRow = getRow(`+60 12-793 8373, My settings. ${REVIEW_REQUIRED_SUFFIX}`);
+            expect(within(accountRow).getByText('+60 12-793 8373')).toBeOnTheScreen();
+            expect(screen.queryByText(/MERGED_99@/)).toBeNull();
+            expect(screen.queryByText(/@expensify\.sms/)).toBeNull();
+        });
+
+        it('preserves regular ASCII spaces in a custom displayName on an SMS account', async () => {
+            const smsLogin = '+60127938373@expensify.sms';
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: smsLogin});
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: smsLogin, displayName: 'John Doe'},
+            });
+
+            renderBar(NAVIGATION_TABS.HOME);
+            await waitForBatchedUpdatesWithAct();
+
+            const accountRow = getRow(`John Doe, My settings. ${REVIEW_REQUIRED_SUFFIX}`);
+            expect(within(accountRow).getByText('John Doe')).toBeOnTheScreen();
+            expect(accountRow.props.accessibilityLabel).toBe(`John Doe, My settings. ${REVIEW_REQUIRED_SUFFIX}`);
+        });
+
+        it('preserves a custom phone-shaped displayName on an email account without reformatting', async () => {
+            await Onyx.set(ONYXKEYS.COUNTRY_CODE, 1);
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: 'user@example.com'});
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: 'user@example.com', displayName: '+15551234567'},
+            });
+
+            renderBar(NAVIGATION_TABS.HOME);
+            await waitForBatchedUpdatesWithAct();
+
+            const accountRow = getRow(`+15551234567, My settings. ${REVIEW_REQUIRED_SUFFIX}`);
+            expect(within(accountRow).getByText('+15551234567')).toBeOnTheScreen();
+        });
+
+        it('keeps the Account fallback when displayName is empty even for an SMS account', async () => {
+            const smsLogin = '+60127938373@expensify.sms';
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: smsLogin});
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: smsLogin, displayName: ''},
+            });
+
+            renderBar(NAVIGATION_TABS.HOME);
+            await waitForBatchedUpdatesWithAct();
+
+            const accountRow = getRow(`Account, My settings. ${REVIEW_REQUIRED_SUFFIX}`);
+            expect(within(accountRow).getByText('Account')).toBeOnTheScreen();
+        });
+    });
 });
