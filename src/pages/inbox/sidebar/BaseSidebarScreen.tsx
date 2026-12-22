@@ -8,15 +8,18 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import {useAppLoadSkeletonState} from '@hooks/useInFlightRequests';
 import useIsMobileWebLandscape from '@hooks/useIsMobileWebLandscape';
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isMobile} from '@libs/Browser';
+import {useScreenFreezeContext} from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigatorComponent/ScreenFreezeWrapper/ScreenFreezeContext';
 import {getSpan} from '@libs/telemetry/activeSpans';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 
-import React, {useEffect} from 'react';
+import React, {useEffect, useLayoutEffect} from 'react';
 import {View} from 'react-native';
 
 import InboxTabSelector from './InboxTabSelector';
@@ -29,6 +32,17 @@ function BaseSidebarScreen() {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const shouldScrollMainHeader = useIsMobileWebLandscape();
     const shouldShowSkeleton = useAppLoadSkeletonState();
+    const [isReportAttributesComputeDeferred] = useOnyx(ONYXKEYS.RAM_ONLY_IS_REPORT_ATTRIBUTES_COMPUTE_DEFERRED);
+    const {registerFreezeHold} = useScreenFreezeContext();
+
+    // Keep the covered Inbox unfrozen while startup defers report attributes computation so it
+    // does not freeze on a loading placeholder behind a restored chat and appear to reload on swipe-back.
+    useLayoutEffect(() => {
+        if (!isReportAttributesComputeDeferred) {
+            return;
+        }
+        return registerFreezeHold();
+    }, [isReportAttributesComputeDeferred, registerFreezeHold]);
 
     // Tag an in-flight inbox-tab navigation span when the app-loading skeleton is shown instead of the
     // report list, so durations that include the openApp wait can be queried separately in Sentry.

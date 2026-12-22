@@ -1,5 +1,8 @@
 import {createContext, useContext} from 'react';
 
+const NOOP_RELEASE = () => {};
+const NOOP_REGISTER_FREEZE_HANDLER = () => NOOP_RELEASE;
+
 type ScreenFreezeContextType = {
     /**
      * Register a freeze defer — signals that this component has cleanup work
@@ -9,10 +12,19 @@ type ScreenFreezeContextType = {
      * Returns an unregister function.
      */
     registerFreezeDefer: () => () => void;
+
+    /**
+     * Hold native screen freezing while a finite pending startup/readiness step completes
+     * (e.g. deferred report attributes compute), so a covered screen does not freeze on a
+     * loading placeholder before its initial data is ready.
+     * Returns an idempotent release function.
+     */
+    registerFreezeHold: () => () => void;
 };
 
 const ScreenFreezeContext = createContext<ScreenFreezeContextType>({
-    registerFreezeDefer: () => () => {},
+    registerFreezeDefer: NOOP_REGISTER_FREEZE_HANDLER,
+    registerFreezeHold: NOOP_REGISTER_FREEZE_HANDLER,
 });
 
 function useScreenFreezeContext() {
@@ -20,4 +32,4 @@ function useScreenFreezeContext() {
 }
 
 export default ScreenFreezeContext;
-export {useScreenFreezeContext};
+export {NOOP_REGISTER_FREEZE_HANDLER, useScreenFreezeContext};

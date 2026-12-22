@@ -5,6 +5,8 @@ import type NonTopScreenWrapperProps from '@libs/Navigation/PlatformStackNavigat
 import {useLayoutEffect, useState} from 'react';
 import {Freeze} from 'react-freeze';
 
+import ScreenFreezeContext, {NOOP_REGISTER_FREEZE_HANDLER} from './ScreenFreezeContext';
+
 // Delay freezing long enough for screen transition and modal/popover dismiss
 // animations to complete. On mobile, freezing a screen while an animation
 // is still in flight (e.g. a popover closing or a swipe-back gesture finishing)
@@ -13,14 +15,33 @@ const FREEZE_DELAY_MS = 500;
 
 function ScreenFreezeWrapper({isScreenBlurred, children}: NonTopScreenWrapperProps) {
     const [frozen, setFrozen] = useState(false);
+    const [freezeHoldCount, setFreezeHoldCount] = useState(0);
+
+    const registerFreezeHold = () => {
+        let released = false;
+        setFreezeHoldCount((count) => count + 1);
+        return () => {
+            if (released) {
+                return;
+            }
+            released = true;
+            setFreezeHoldCount((count) => Math.max(0, count - 1));
+        };
+    };
+
+    const contextValue = {
+        registerFreezeDefer: NOOP_REGISTER_FREEZE_HANDLER,
+        registerFreezeHold,
+    };
 
     // Decouple the Suspense render task so it won't be interrupted by React's concurrent mode
     // and stuck in an infinite loop
     useLayoutEffect(() => {
-        // When unfreezing, always apply immediately so the screen is visible right away.
-        if (!isScreenBlurred) {
-            // Synchronous unfreeze is intentional; the early return prevents infinite loops since
-            // isScreenBlurred is the only dependency and won't change as a result of this setState.
+        // When unfreezing or while a freeze hold is active, always apply immediately so
+        // the screen stays up to date instead of freezing on a transient loading state.
+        if (!isScreenBlurred || freezeHoldCount > 0) {
+            // Synchronous unfreeze is intentional; early exit prevents infinite loops since
+            // neither dependency changes as a result of this setState.
             // eslint-disable-next-line react-hooks/set-state-in-effect
             setFrozen(false);
             return;
@@ -36,12 +57,14 @@ function ScreenFreezeWrapper({isScreenBlurred, children}: NonTopScreenWrapperPro
             clearTimeout(id);
             cancelAnimationFrame(rafID);
         };
-    }, [isScreenBlurred]);
+    }, [isScreenBlurred, freezeHoldCount]);
 
     return (
-        <Freeze freeze={frozen}>
-            <AlwaysPaintedView>{children}</AlwaysPaintedView>
-        </Freeze>
+        <ScreenFreezeContext.Provider value={contextValue}>
+            <Freeze freeze={frozen}>
+                <AlwaysPaintedView>{children}</AlwaysPaintedView>
+            </Freeze>
+        </ScreenFreezeContext.Provider>
     );
 }
 

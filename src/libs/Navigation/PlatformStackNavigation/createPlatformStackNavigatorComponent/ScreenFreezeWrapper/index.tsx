@@ -7,7 +7,7 @@ import {areAllModalsHidden} from '@userActions/Modal';
 import React, {useLayoutEffect, useRef, useState} from 'react';
 import {Freeze} from 'react-freeze';
 
-import ScreenFreezeContext from './ScreenFreezeContext';
+import ScreenFreezeContext, {NOOP_REGISTER_FREEZE_HANDLER} from './ScreenFreezeContext';
 
 function ScreenFreezeWrapper({isScreenBlurred, children}: NonTopScreenWrapperProps) {
     const [frozen, setFrozen] = useState(false);
@@ -20,7 +20,7 @@ function ScreenFreezeWrapper({isScreenBlurred, children}: NonTopScreenWrapperPro
         };
     };
 
-    const contextValue = {registerFreezeDefer};
+    const contextValue = {registerFreezeDefer, registerFreezeHold: NOOP_REGISTER_FREEZE_HANDLER};
 
     // Decouple the Suspense render task so it won't be interrupted by React's concurrent mode
     // and stuck in an infinite loop
