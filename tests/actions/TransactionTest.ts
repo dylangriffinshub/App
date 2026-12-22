@@ -23,7 +23,7 @@ import IntlStore from '@src/languages/IntlStore';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import DateUtils from '@src/libs/DateUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {CardList, PersonalDetailsList, Policy, Report, ReportActions, ReportNameValuePairs} from '@src/types/onyx';
+import type {CardList, PersonalDetailsList, Policy, PolicyVendors, Report, ReportActions, ReportNameValuePairs} from '@src/types/onyx';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type Transaction from '@src/types/onyx/Transaction';
@@ -1389,6 +1389,118 @@ describe('actions/Transaction', () => {
 
                 // Then the moved message is still created, because the expense leaves the report entirely
                 expect(actions.filter((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.UNREPORTED_TRANSACTION)).toHaveLength(1);
+            });
+        });
+
+        describe('inactiveVendor violation when moving to a workspace report', () => {
+            const VENDOR_POLICY_ID = 'policy-qbo-vendor';
+            const VENDOR_ID = 'vendor-qbo-1';
+            const VENDOR_REPORT_ID = 'report-qbo-destination';
+            const VENDOR_TXN_ID = 'txn-qbo-vendor-1';
+            const inactiveVendorViolation = {
+                name: CONST.VIOLATIONS.INACTIVE_VENDOR,
+                type: CONST.VIOLATION_TYPES.VIOLATION,
+                showInReview: true,
+            };
+
+            const buildQBOPolicy = (): Policy =>
+                createMock<Policy>({
+                    ...createRandomPolicy(101, CONST.POLICY.TYPE.TEAM),
+                    id: VENDOR_POLICY_ID,
+                    requiresCategory: false,
+                    requiresTag: false,
+                    connections: {
+                        [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
+                            config: {
+                                nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD,
+                            },
+                            data: {
+                                vendors: [{id: VENDOR_ID, name: 'Acme Vendor', currency: CONST.CURRENCY.USD, email: ''}],
+                            },
+                        },
+                    },
+                });
+
+            const buildDestinationReport = (): Report =>
+                createMock<Report>({
+                    ...createRandomReport(202, undefined),
+                    reportID: VENDOR_REPORT_ID,
+                    policyID: VENDOR_POLICY_ID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    ownerAccountID: RORY_ACCOUNT_ID,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                    currency: CONST.CURRENCY.USD,
+                });
+
+            const buildVendorTransaction = (): Transaction => ({
+                ...createMock<Transaction>({}),
+                transactionID: VENDOR_TXN_ID,
+                reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                amount: -1000,
+                currency: CONST.CURRENCY.USD,
+                merchant: 'Acme Vendor',
+                created: '2026-12-22 10:00:00',
+                reimbursable: false,
+                comment: {vendor: {externalID: VENDOR_ID, name: 'Acme Vendor', wasManuallySet: true}},
+            });
+
+            const moveVendorExpenseToWorkspace = async (policyVendors: PolicyVendors | undefined, initialViolations: Record<string, Array<typeof inactiveVendorViolation>> = {}) => {
+                const policy = buildQBOPolicy();
+                const newReport = buildDestinationReport();
+                const transaction = buildVendorTransaction();
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${VENDOR_POLICY_ID}`, policy);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${VENDOR_REPORT_ID}`, newReport);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${VENDOR_TXN_ID}`, transaction);
+                if (policyVendors) {
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_VENDORS}${VENDOR_POLICY_ID}`, policyVendors);
+                }
+                await waitForBatchedUpdates();
+
+                changeTransactionsReport({
+                    transactionIDs: [VENDOR_TXN_ID],
+                    isASAPSubmitBetaEnabled: false,
+                    accountID: RORY_ACCOUNT_ID,
+                    email: RORY_EMAIL,
+                    currentUserPersonalDetails,
+                    newReport,
+                    policy,
+                    policyTagList: {},
+                    allTransactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${VENDOR_TXN_ID}`]: transaction},
+                    transactionViolations: initialViolations,
+                    reports: {[`${ONYXKEYS.COLLECTION.REPORT}${VENDOR_REPORT_ID}`]: newReport},
+                    cardList: undefined,
+                    isTrackIntentUser: false,
+                    isVendorMatchingBetaEnabled: true,
+                });
+                await waitForBatchedUpdates();
+            };
+
+            it('adds inactiveVendor violation when moving an unreported expense whose vendor is disabled offline', async () => {
+                await moveVendorExpenseToWorkspace({
+                    [VENDOR_ID]: {externalID: VENDOR_ID, name: 'Acme Vendor', enabled: false},
+                });
+
+                const violations = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${VENDOR_TXN_ID}`);
+                expect(violations).toContainEqual(inactiveVendorViolation);
+            });
+
+            it('does not add inactiveVendor violation when the assigned vendor is enabled in policyVendors', async () => {
+                await moveVendorExpenseToWorkspace({
+                    [VENDOR_ID]: {externalID: VENDOR_ID, name: 'Acme Vendor', enabled: true},
+                });
+
+                const violations = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${VENDOR_TXN_ID}`);
+                expect(violations ?? []).not.toContainEqual(inactiveVendorViolation);
+            });
+
+            it('preserves an existing inactiveVendor violation when policyVendors has not loaded', async () => {
+                await moveVendorExpenseToWorkspace(undefined, {
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${VENDOR_TXN_ID}`]: [inactiveVendorViolation],
+                });
+
+                const violations = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${VENDOR_TXN_ID}`);
+                expect(violations).toContainEqual(inactiveVendorViolation);
             });
         });
 

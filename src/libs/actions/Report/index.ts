@@ -112,6 +112,7 @@ import {
     isPolicyMember,
     isSubmitAndClose,
 } from '@libs/PolicyUtils';
+import {getPolicyVendors} from '@libs/PolicyVendorsStore';
 import processReportIDDeeplink from '@libs/processReportIDDeeplink';
 import Pusher from '@libs/Pusher';
 import type {UserIsLeavingRoomEvent, UserIsTypingEvent} from '@libs/Pusher/types';
@@ -9455,6 +9456,7 @@ function buildOptimisticChangePolicyData({
                     shouldRemoveRejectedExpenseViolation: true,
                     ownerLogin,
                     isVendorMatchingBetaEnabled,
+                    policyVendors: getPolicyVendors(policy.id),
                     iouReport: {...report, policyID: policy.id},
                 }),
             );

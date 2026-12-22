@@ -26,6 +26,7 @@ import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import * as NumberUtils from '@libs/NumberUtils';
 import {rand64, roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 import {getDistanceRateCustomUnitRate, getPolicyForDistanceRateID, hasDependentTags, isGroupPolicy} from '@libs/PolicyUtils';
+import {getPolicyVendors} from '@libs/PolicyVendorsStore';
 import {
     createIOUActionForReportIDLookup,
     getAllReportActions,
@@ -1105,6 +1106,7 @@ function getChangeTransactionsReportOnyxData({
     let shouldFixViolations = false;
 
     const policyHasDependentTags = hasDependentTags(policy, policyTagList);
+    const policyVendors = getPolicyVendors(policy?.id);
 
     // Determine the destination currency for convertedAmount clearing logic
     const destinationCurrency = newReport?.currency ?? policy?.outputCurrency;
@@ -1539,6 +1541,7 @@ function getChangeTransactionsReportOnyxData({
                 ownerLogin: undefined,
                 isVendorMatchingBetaEnabled,
                 iouReport: newReport,
+                policyVendors,
             });
             optimisticData.push(violationData);
             failureData.push({
@@ -2191,6 +2194,7 @@ function getChangeTransactionsReportOnyxData({
             isInvoiceTransaction: false,
             ownerLogin: undefined,
             isVendorMatchingBetaEnabled,
+            policyVendors,
         });
         if (Array.isArray(violationData.value) && hasSubmissionBlockingViolationInList(violationData.value)) {
             shouldFixViolations = true;

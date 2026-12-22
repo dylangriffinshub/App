@@ -8793,6 +8793,85 @@ describe('actions/Report', () => {
             const failureReport = isReportMergeUpdate(failureTotals) ? failureTotals.value : undefined;
             expect(failureReport?.unheldTotal).toBe(-88888);
         });
+
+        it('adds inactiveVendor violation when moving a report whose expense uses a disabled vendor', async () => {
+            const reportID = 'report-vendor-move';
+            const transactionID = 'txn-vendor-move';
+            const policyID = 'policy-vendor-move';
+            const vendorID = 'vendor-disabled-move';
+            const policy = createMock<OnyxTypes.Policy>({
+                ...createRandomPolicy(303, CONST.POLICY.TYPE.TEAM),
+                id: policyID,
+                requiresCategory: false,
+                requiresTag: false,
+                connections: {
+                    [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
+                        config: {
+                            nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD,
+                        },
+                        data: {
+                            vendors: [{id: vendorID, name: 'Acme Disabled', currency: CONST.CURRENCY.USD, email: ''}],
+                        },
+                    },
+                },
+            });
+            const report: OnyxTypes.Report = {
+                ...createRandomReport(304, undefined),
+                reportID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                currency: CONST.CURRENCY.USD,
+            };
+            const transaction: OnyxTypes.Transaction = {
+                ...createRandomTransaction(305),
+                transactionID,
+                reportID,
+                amount: -1000,
+                currency: CONST.CURRENCY.USD,
+                reimbursable: false,
+                comment: {vendor: {externalID: vendorID, name: 'Acme Disabled', wasManuallySet: true}},
+            };
+            const policyVendors: OnyxTypes.PolicyVendors = {
+                [vendorID]: {externalID: vendorID, name: 'Acme Disabled', enabled: false},
+            };
+
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_VENDORS}${policyID}`, policyVendors);
+            await waitForBatchedUpdates();
+
+            const {optimisticData} = Report.buildOptimisticChangePolicyData({
+                ...emptyChangePolicyExpenseData,
+                report,
+                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+                rules: undefined,
+                parentReport: undefined,
+                policy,
+                currentUserAccountID: 1,
+                currentUserEmail: '',
+                ownerLogin: undefined,
+                managerLogin: '',
+                hasViolationsParam: false,
+                isASAPSubmitBetaEnabled: false,
+                isReportLastVisibleArchived: undefined,
+                reportPreviewAction: undefined,
+                isTrackIntentUser: false,
+                isVendorMatchingBetaEnabled: true,
+                reportTransactions: [transaction],
+                delegateAccountID: undefined,
+                personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
+            });
+
+            const violationUpdate = optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`);
+            expect(violationUpdate?.value).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({
+                        name: CONST.VIOLATIONS.INACTIVE_VENDOR,
+                        type: CONST.VIOLATION_TYPES.VIOLATION,
+                        showInReview: true,
+                    }),
+                ]),
+            );
+        });
     });
 
     describe('searchInServer', () => {
