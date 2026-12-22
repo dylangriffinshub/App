@@ -37,7 +37,17 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 
 import type {ComponentRef} from 'react';
-import type {BlurEvent, FocusEvent, GestureResponderEvent, LayoutChangeEvent, StyleProp, TextInput, TextInputSelectionChangeEvent, ViewStyle} from 'react-native';
+import type {
+    BlurEvent,
+    FocusEvent,
+    GestureResponderEvent,
+    LayoutChangeEvent,
+    StyleProp,
+    TextInput,
+    TextInputContentSizeChangeEvent,
+    TextInputSelectionChangeEvent,
+    ViewStyle,
+} from 'react-native';
 
 import {Str} from 'expensify-common';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
@@ -138,6 +148,7 @@ function BaseTextInput({
     const [passwordHidden, setPasswordHidden] = useState(inputProps.secureTextEntry);
     const [textInputWidth, setTextInputWidth] = useState(0);
     const [textInputHeight, setTextInputHeight] = useState(0);
+    const [inputContentHeight, setInputContentHeight] = useState(0);
     const [height, setHeight] = useState<number>(variables.componentSizeLarge);
     const [width, setWidth] = useState<number | null>(null);
     const [prefixCharacterPadding, setPrefixCharacterPadding] = useState<number>(CONST.CHARACTER_WIDTH);
@@ -345,11 +356,27 @@ function BaseTextInput({
         revealSelection(input.current, selectionRef.current);
     };
 
+    const onContentSizeChange = (event: TextInputContentSizeChangeEvent) => {
+        inputProps.onContentSizeChange?.(event);
+        const nextHeight = event.nativeEvent.contentSize.height;
+        if (nextHeight > 0) {
+            setInputContentHeight(nextHeight);
+        }
+    };
+
     const togglePasswordVisibility = useCallback(() => {
         setPasswordHidden((prevPasswordHidden) => !prevPasswordHidden);
     }, []);
 
-    const shouldAddPaddingBottom = isMultiline || (autoGrowHeight && !isAutoGrowHeightMarkdown && textInputHeight > variables.componentSizeLarge);
+    const shouldUseAutoGrowHeight = autoGrowHeight && !isAutoGrowHeightMarkdown;
+
+    // On native, prefer the visible input's own contentSize over TextInputMeasurement's hidden <Text>,
+    // which can wrap earlier than the input (e.g. iOS nested-text patches +030/+031 double-reserve left
+    // padding/borderWidth as firstLineHeadIndent, shrinking line 1 and causing a blank second line).
+    // Multiline inputs render with pv0, so add inputStyle's vertical padding back to match the measurement contract.
+    const autoGrowContentHeight = shouldUseAutoGrowHeight && inputContentHeight > 0 ? inputContentHeight + StyleUtils.getVerticalPaddingFromStyle(inputStyle) : textInputHeight;
+
+    const shouldAddPaddingBottom = isMultiline || (shouldUseAutoGrowHeight && autoGrowContentHeight > variables.componentSizeLarge);
     const isReadOnly = inputProps.readOnly ?? inputProps.disabled;
     // Disabling this line for safeness as nullish coalescing works only if the value is undefined or null, and errorText can be an empty string
 
@@ -412,10 +439,9 @@ function BaseTextInput({
                     // or if multiline is not supplied we calculate the text input height, using onLayout.
                     onLayout={onLayout}
                     style={[
-                        autoGrowHeight &&
-                            !isAutoGrowHeightMarkdown &&
+                        shouldUseAutoGrowHeight &&
                             styles.autoGrowHeightInputContainer(
-                                textInputHeight + (shouldAddPaddingBottom ? styles.textInputContainer.padding : 0),
+                                autoGrowContentHeight + (shouldAddPaddingBottom ? styles.textInputContainer.padding : 0),
                                 variables.componentSizeLarge,
                                 typeof maxAutoGrowHeight === 'number' ? maxAutoGrowHeight : 0,
                             ),
@@ -511,9 +537,14 @@ function BaseTextInput({
                                     shouldApplyHeight && {height, lineHeight: undefined},
 
                                     // Stop scrollbar flashing when breaking lines with autoGrowHeight enabled.
-                                    ...(autoGrowHeight && !isAutoGrowHeightMarkdown
+                                    ...(shouldUseAutoGrowHeight
                                         ? [
-                                              StyleUtils.getAutoGrowHeightInputStyle(textInputHeight, typeof maxAutoGrowHeight === 'number' ? maxAutoGrowHeight : 0, autoGrowVerticalInset),
+                                              StyleUtils.getAutoGrowHeightInputStyle(
+                                                  autoGrowContentHeight,
+                                                  typeof maxAutoGrowHeight === 'number' ? maxAutoGrowHeight : 0,
+                                                  autoGrowVerticalInset,
+                                                  true,
+                                              ),
                                               styles.verticalAlignTop,
                                           ]
                                         : []),
@@ -537,6 +568,7 @@ function BaseTextInput({
                                 readOnly={isReadOnly}
                                 defaultValue={defaultValue}
                                 markdownStyle={markdownStyle}
+                                onContentSizeChange={shouldUseAutoGrowHeight ? onContentSizeChange : inputProps.onContentSizeChange}
                                 onSelectionChange={onSelectionChange}
                                 onScroll={shouldTrackWrapper ? revealSelectionAtScrollEnd : inputProps.onScroll}
                                 onTouchStart={shouldTrackWrapper ? cancelPendingSelectionRestore : inputProps.onTouchStart}

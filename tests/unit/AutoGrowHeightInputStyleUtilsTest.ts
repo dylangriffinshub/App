@@ -8,7 +8,7 @@ import type {ViewStyle} from 'react-native';
 import {StyleSheet} from 'react-native';
 
 const mockStyles = createThemeStyles(defaultTheme);
-const {getAutoGrowHeightInputStyle, getAutoGrowHeightInputVerticalInset} = createStyleUtils(defaultTheme, mockStyles);
+const {getAutoGrowHeightInputStyle, getAutoGrowHeightInputVerticalInset, getVerticalPaddingFromStyle} = createStyleUtils(defaultTheme, mockStyles);
 
 const maxHeight = variables.textInputAutoGrowMaxHeight;
 
@@ -74,5 +74,29 @@ describe('getAutoGrowHeightInputStyle', () => {
 
         expect(style.height).toBeUndefined();
         expect(style.overflow).toBe(mockStyles.overflowAuto.overflow);
+    });
+
+    it('uses maxHeight and alignSelf flex-start instead of a pinned height when sizing to native content', () => {
+        const availableHeight = maxHeight - 18;
+        const growingStyle = getAutoGrowHeightInputStyle(43, maxHeight, 18, true);
+        const overflowingStyle = getAutoGrowHeightInputStyle(availableHeight + 1, maxHeight, 18, true);
+        const unsetMaxHeightStyle = getAutoGrowHeightInputStyle(43, 0, 18, true);
+
+        expect(growingStyle.height).toBeUndefined();
+        expect(growingStyle).toEqual(expect.objectContaining({maxHeight: availableHeight, alignSelf: 'flex-start', overflow: mockStyles.overflowHidden.overflow}));
+        expect(overflowingStyle.height).toBeUndefined();
+        expect(overflowingStyle).toEqual(expect.objectContaining({maxHeight: availableHeight, alignSelf: 'flex-start', overflow: mockStyles.overflowAuto.overflow}));
+        expect(unsetMaxHeightStyle.maxHeight).toBeUndefined();
+        expect(unsetMaxHeightStyle).toEqual(expect.objectContaining({alignSelf: 'flex-start', overflow: mockStyles.overflowAuto.overflow}));
+    });
+});
+
+describe('getVerticalPaddingFromStyle', () => {
+    it('sums vertical padding respecting shorthand precedence and ignores non-numeric values', () => {
+        expect(getVerticalPaddingFromStyle({paddingTop: 15, paddingBottom: 8})).toBe(23);
+        expect(getVerticalPaddingFromStyle({paddingVertical: 10, paddingTop: 15})).toBe(25);
+        expect(getVerticalPaddingFromStyle({padding: 6, paddingVertical: 10, paddingBottom: 4})).toBe(14);
+        expect(getVerticalPaddingFromStyle({paddingTop: '10%', paddingBottom: 8})).toBe(8);
+        expect(getVerticalPaddingFromStyle(undefined)).toBe(0);
     });
 });

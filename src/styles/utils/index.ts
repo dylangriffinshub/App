@@ -936,6 +936,19 @@ function getHorizontalInsetsFromStyle(style: StyleProp<ViewStyle>): {left: numbe
 }
 
 /**
+ * Get the total vertical padding (`paddingTop` + `paddingBottom`, respecting RN shorthand precedence) from a style
+ */
+function getVerticalPaddingFromStyle(style: StyleProp<ViewStyle | TextStyle>): number {
+    const flatStyle = StyleSheet.flatten(style);
+    const getNumericValue = (value: string | number | Animated.AnimatedNode | null | undefined): number => (typeof value === 'number' ? value : 0);
+
+    const paddingTop = getNumericValue(flatStyle?.paddingTop ?? flatStyle?.paddingVertical ?? flatStyle?.padding);
+    const paddingBottom = getNumericValue(flatStyle?.paddingBottom ?? flatStyle?.paddingVertical ?? flatStyle?.padding);
+
+    return paddingTop + paddingBottom;
+}
+
+/**
  * Get the vertical space the auto grow height input's ancestors take up inside the input container (borders, padding and the multiline label padding)
  */
 function getAutoGrowHeightInputVerticalInset(textInputContainerStyles: StyleProp<ViewStyle>, hasMultilineLabelPadding: boolean): number {
@@ -1564,6 +1577,7 @@ const staticStyleUtils = {
     getPaddingBottom,
     getVerticalPaddingDiffFromStyle,
     getHorizontalInsetsFromStyle,
+    getVerticalPaddingFromStyle,
     getAutoGrowHeightInputVerticalInset,
     hasSafeAreas,
     getBottomPinnedScrollViewStyle,
@@ -1889,10 +1903,24 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
     /**
      * Returns auto grow height text input style
      */
-    getAutoGrowHeightInputStyle: (textInputHeight: number, maxHeight: number, verticalInset: number): ViewStyle => {
+    getAutoGrowHeightInputStyle: (textInputHeight: number, maxHeight: number, verticalInset: number, shouldSizeToContent = false): ViewStyle => {
+        const availableHeight = maxHeight - verticalInset;
+
+        // On native, keep the input free to size itself to its content so `updateLayoutMetrics` (iOS)
+        // and `onLayout` (Android) continue emitting `onContentSizeChange` as the text grows and shrinks.
+        if (shouldSizeToContent) {
+            const overflowStyle = textInputHeight > availableHeight ? styles.overflowAuto : styles.overflowHidden;
+            return {
+                ...styles.pr0,
+                ...overflowStyle,
+                ...styles.alignSelfStart,
+                ...(availableHeight > 0 && {maxHeight: availableHeight}),
+            };
+        }
+
         // textInputHeight comes from the hidden measurement, which also includes the input's own vertical padding,
         // so flip as soon as it no longer fits the fixed height below. Otherwise content can be clipped at some font scales.
-        if (textInputHeight > maxHeight - verticalInset) {
+        if (textInputHeight > availableHeight) {
             return {
                 ...styles.pr0,
                 ...styles.overflowAuto,
@@ -1905,7 +1933,7 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
             // maxHeight is not of the input only but of the whole input container, so the inset has to be subtracted.
             // It must match the height the input gets once it flips to overflow: auto, otherwise the box resizes at the
             // flip and the scroll offset the browser picked while growing stops short of the end of the content.
-            height: maxHeight - verticalInset,
+            height: availableHeight,
         };
     },
 
