@@ -182,6 +182,12 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
         };
         if (isIOUReport(reportID)) {
             const currentUserAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
+            const iouExpenseData = {
+                ...expenseData,
+                currentUserEmail: session?.email ?? '',
+                isASAPSubmitBetaEnabled,
+                isTrackIntentUser,
+            };
             const invite = moveIOUReportToPolicyAndInviteSubmitter(
                 report,
                 policy,
@@ -191,11 +197,11 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
                 submitterLogin,
                 hasSubmitterPersonalDetail,
                 rules,
-                expenseData,
+                iouExpenseData,
                 reportTransactions,
             );
             if (!invite?.policyExpenseChatReportID) {
-                moveIOUReportToPolicy(report, policy, reportPreviewAction, currentUserAccountID, submitterLogin, rules, expenseData, false, reportTransactions);
+                moveIOUReportToPolicy(report, policy, reportPreviewAction, currentUserAccountID, submitterLogin, rules, iouExpenseData, false, reportTransactions);
             }
             refreshSearch();
             return;

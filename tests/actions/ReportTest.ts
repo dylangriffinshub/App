@@ -7343,6 +7343,210 @@ describe('actions/Report', () => {
                 expect(nonHeldAmount).toContain('60.00');
                 expect(fullAmount).toContain('100.00');
             });
+
+            describe('optimistic next step', () => {
+                const actualNextStepUtils = jest.requireActual<{buildOptimisticNextStep: typeof buildOptimisticNextStep}>('@libs/NextStepUtils');
+
+                beforeEach(() => {
+                    jest.mocked(buildOptimisticNextStep).mockImplementation(actualNextStepUtils.buildOptimisticNextStep);
+                });
+
+                afterEach(() => {
+                    jest.mocked(buildOptimisticNextStep).mockReset();
+                });
+
+                it('should set an optimistic next step when moving a paid IOU report to a manual-submit workspace and roll it back on failure', async () => {
+                    // Given a paid IOU report with no next step, moved to a workspace with manual submission
+                    const policyID = '306';
+                    const ownerAccountID = 7;
+                    const policy: OnyxTypes.Policy = {
+                        ...createRandomPolicy(Number(policyID)),
+                        id: policyID,
+                        type: CONST.POLICY.TYPE.TEAM,
+                        fieldList: {},
+                        name: 'Manual Submit Policy',
+                        harvesting: {enabled: false},
+                    };
+
+                    const iouReport: OnyxTypes.Report = {
+                        ...createRandomReport(ownerAccountID, undefined),
+                        reportID: 'iouReport306',
+                        type: CONST.REPORT.TYPE.IOU,
+                        ownerAccountID,
+                        managerID: 8,
+                        stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                        statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                        transactionCount: 1,
+                        nextStep: undefined,
+                    };
+
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
+
+                    // When converting the IOU report to an expense report
+                    const result = Report.convertIOUReportToExpenseReport(
+                        iouReport,
+                        policy,
+                        policyID,
+                        'expenseChat306',
+                        undefined,
+                        ownerAccountID,
+                        'owner@test.com',
+                        undefined,
+                        emptyMoveIOUReportExpenseData,
+                        [],
+                    );
+
+                    // Then the optimistic report exposes the submit next step immediately with pendingFields.nextStep set
+                    await Onyx.update(result.optimisticData);
+                    const convertedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
+                    expect(convertedReport?.nextStep).toEqual({
+                        messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_SUBMIT,
+                        icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
+                        actorAccountID: ownerAccountID,
+                    });
+                    expect(convertedReport?.pendingFields?.nextStep).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+                    // And success clears pendingFields.nextStep while keeping the next step visible if Auth omits it
+                    await Onyx.update(result.successData);
+                    const settledReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
+                    expect(settledReport?.pendingFields?.nextStep).toBeUndefined();
+                    expect(settledReport?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_SUBMIT);
+
+                    // And failure clears both the optimistic next step and pendingFields.nextStep
+                    await Onyx.update(result.failureData);
+                    const rolledBackReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
+                    expect(rolledBackReport?.nextStep).toBeUndefined();
+                    expect(rolledBackReport?.pendingFields?.nextStep).toBeUndefined();
+                });
+
+                it('should derive the optimistic auto-submit next step from reportTransactions when transactionCount is omitted', async () => {
+                    // Given a paid IOU report without transactionCount whose single expense moves to an instant auto-submit workspace
+                    const policyID = '307';
+                    const ownerAccountID = 9;
+                    const policy: OnyxTypes.Policy = {
+                        ...createRandomPolicy(Number(policyID)),
+                        id: policyID,
+                        type: CONST.POLICY.TYPE.TEAM,
+                        fieldList: {},
+                        name: 'Auto Submit Policy',
+                        outputCurrency: CONST.CURRENCY.USD,
+                        harvesting: {enabled: true},
+                        autoReporting: true,
+                        autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+                    };
+                    const iouTransaction: OnyxTypes.Transaction = {
+                        ...createRandomTransaction(307),
+                        transactionID: 'tx307',
+                        reportID: 'iouReport307',
+                        amount: 5000,
+                        currency: CONST.CURRENCY.USD,
+                        iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+                    };
+                    const iouReport: OnyxTypes.Report = {
+                        ...createRandomReport(ownerAccountID, undefined),
+                        reportID: 'iouReport307',
+                        type: CONST.REPORT.TYPE.IOU,
+                        ownerAccountID,
+                        managerID: 10,
+                        currency: CONST.CURRENCY.USD,
+                        total: 5000,
+                        stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                        statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                        transactionCount: undefined,
+                    };
+
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
+
+                    // When converting the IOU report to an expense report
+                    const result = Report.convertIOUReportToExpenseReport(
+                        iouReport,
+                        policy,
+                        policyID,
+                        'expenseChat307',
+                        undefined,
+                        ownerAccountID,
+                        'owner@test.com',
+                        undefined,
+                        emptyMoveIOUReportExpenseData,
+                        [iouTransaction],
+                    );
+
+                    // Then the report shows automatic submit (not "add transactions") with pendingFields.nextStep set
+                    await Onyx.update(result.optimisticData);
+                    const convertedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
+                    expect(convertedReport?.nextStep).toEqual({
+                        messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_FOR_AUTOMATIC_SUBMIT,
+                        icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
+                        actorAccountID: ownerAccountID,
+                        eta: {etaKey: CONST.NEXT_STEP.ETA_KEY.SHORTLY},
+                    });
+                    expect(convertedReport?.pendingFields?.nextStep).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                });
+
+                it('should preserve pendingFields.total alongside pendingFields.nextStep when report currency changes', async () => {
+                    // Given a paid USD IOU report whose single EUR expense moves to a EUR workspace
+                    const policyID = '308';
+                    const ownerAccountID = 11;
+                    const policy: OnyxTypes.Policy = {
+                        ...createRandomPolicy(Number(policyID)),
+                        id: policyID,
+                        type: CONST.POLICY.TYPE.TEAM,
+                        fieldList: {},
+                        name: 'EUR Policy',
+                        outputCurrency: CONST.CURRENCY.EUR,
+                        harvesting: {enabled: false},
+                    };
+                    const iouTransaction: OnyxTypes.Transaction = {
+                        ...createRandomTransaction(308),
+                        transactionID: 'tx308',
+                        reportID: 'iouReport308',
+                        amount: 5000,
+                        currency: CONST.CURRENCY.EUR,
+                        iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+                    };
+                    const iouReport: OnyxTypes.Report = {
+                        ...createRandomReport(ownerAccountID, undefined),
+                        reportID: 'iouReport308',
+                        type: CONST.REPORT.TYPE.IOU,
+                        ownerAccountID,
+                        managerID: 12,
+                        currency: CONST.CURRENCY.USD,
+                        total: 5000,
+                        stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                        statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                        transactionCount: 1,
+                    };
+
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
+
+                    // When converting the IOU report to an expense report
+                    const result = Report.convertIOUReportToExpenseReport(
+                        iouReport,
+                        policy,
+                        policyID,
+                        'expenseChat308',
+                        undefined,
+                        ownerAccountID,
+                        'owner@test.com',
+                        undefined,
+                        emptyMoveIOUReportExpenseData,
+                        [iouTransaction],
+                    );
+
+                    // Then both pendingFields.total and pendingFields.nextStep are set and clear independently on success
+                    await Onyx.update(result.optimisticData);
+                    const convertedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
+                    expect(convertedReport?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                    expect(convertedReport?.pendingFields?.nextStep).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                    expect(convertedReport?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_SUBMIT);
+
+                    await Onyx.update(result.successData);
+                    const settledReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
+                    expect(settledReport?.pendingFields?.total).toBeUndefined();
+                    expect(settledReport?.pendingFields?.nextStep).toBeUndefined();
+                    expect(settledReport?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_SUBMIT);
+                });
+            });
         });
     });
 

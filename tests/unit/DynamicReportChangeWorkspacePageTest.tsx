@@ -5,6 +5,8 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {changeReportPolicy} from '@libs/actions/Report';
 import type * as ReportActions from '@libs/actions/Report';
+import * as API from '@libs/API';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import Navigation from '@libs/Navigation/Navigation';
 
 import DynamicReportChangeWorkspacePage from '@pages/DynamicReportChangeWorkspacePage';
@@ -151,8 +153,12 @@ function renderPage(pageReport: Report) {
     );
 }
 
-async function moveReportToDestinationWorkspace() {
-    renderPage(report);
+function spyOnApiWrite() {
+    return jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+}
+
+async function moveReportToDestinationWorkspace(pageReport: Report = report) {
+    renderPage(pageReport);
     await waitForBatchedUpdatesWithAct();
     act(() => getSelectionListProps().onSelectRow({policyID: DESTINATION_POLICY_ID}));
     await waitForBatchedUpdatesWithAct();
@@ -273,5 +279,101 @@ describe('DynamicReportChangeWorkspacePage', () => {
         // Then the page shows Not Found instead of the workspace list
         expect(mockNotFoundPage).toHaveBeenCalled();
         expect(mockSelectionListProps).toBeUndefined();
+    });
+
+    it('sets waitingToMarkAsDone optimistically when a track-intent user moves a paid IOU report to a Submit & Close workspace', async () => {
+        // Given a track-intent user moving a paid DM IOU report to a Submit & Close workspace
+        const paidIOUReportID = '920101' as const;
+        const paidIOUReport = createMock<Report>({
+            ...report,
+            reportID: paidIOUReportID,
+            type: CONST.REPORT.TYPE.IOU,
+            policyID: CONST.POLICY.ID_FAKE,
+            ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+            managerID: CURRENT_USER_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+            transactionCount: 1,
+            nextStep: undefined,
+        });
+        mockReportTransactions = [
+            {...createRandomTransaction(2), reportID: paidIOUReport.reportID, amount: 5000, currency: CONST.CURRENCY.USD, iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL},
+        ];
+        const writeSpy = spyOnApiWrite();
+        await Onyx.multiSet({
+            [`${ONYXKEYS.COLLECTION.REPORT}${paidIOUReportID}` as const]: paidIOUReport,
+            [`${ONYXKEYS.COLLECTION.POLICY}${DESTINATION_POLICY_ID}` as const]: {
+                ...buildPolicy(DESTINATION_POLICY_ID, 'Destination workspace'),
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                approver: CURRENT_USER_EMAIL,
+                employeeList: {[CURRENT_USER_EMAIL]: {email: CURRENT_USER_EMAIL, role: CONST.POLICY.ROLE.USER, submitsTo: CURRENT_USER_EMAIL}},
+                approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                harvesting: {enabled: false},
+            },
+            [ONYXKEYS.NVP_INTRO_SELECTED]: {choice: CONST.ONBOARDING_CHOICES.TRACK_PERSONAL},
+        });
+
+        // When the user selects the workspace and saves
+        await moveReportToDestinationWorkspace(paidIOUReport);
+
+        // Then the move command optimistically sets the Mark as done next step
+        const moveCall = writeSpy.mock.calls.find(([command]) => command === WRITE_COMMANDS.MOVE_IOU_REPORT_TO_EXISTING_POLICY);
+        const reportUpdate = moveCall?.[2]?.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${paidIOUReport.reportID}`);
+        expect(reportUpdate?.value).toMatchObject({
+            nextStep: {
+                messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_MARK_AS_DONE,
+                icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
+                actorAccountID: CURRENT_USER_ACCOUNT_ID,
+            },
+        });
+        writeSpy.mockRestore();
+    });
+
+    it('sets waitingToFixIssues optimistically when an ASAP-submit user moves an uncategorized paid IOU report to a workspace requiring categories', async () => {
+        // Given an ASAP-submit user moving a paid IOU report without a category to an instant auto-submit workspace requiring categories
+        const paidIOUReportID = '920102' as const;
+        const paidIOUReport = createMock<Report>({
+            ...report,
+            reportID: paidIOUReportID,
+            type: CONST.REPORT.TYPE.IOU,
+            policyID: CONST.POLICY.ID_FAKE,
+            ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+            managerID: DESTINATION_POLICY_OWNER_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+            transactionCount: 1,
+            nextStep: undefined,
+        });
+        mockReportTransactions = [
+            {...createRandomTransaction(3), reportID: paidIOUReport.reportID, amount: 5000, currency: CONST.CURRENCY.USD, category: '', iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL},
+        ];
+        const writeSpy = spyOnApiWrite();
+        await Onyx.multiSet({
+            [`${ONYXKEYS.COLLECTION.REPORT}${paidIOUReportID}` as const]: paidIOUReport,
+            [`${ONYXKEYS.COLLECTION.POLICY}${DESTINATION_POLICY_ID}` as const]: {
+                ...buildPolicy(DESTINATION_POLICY_ID, 'Destination workspace'),
+                requiresCategory: true,
+                autoReporting: true,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+                harvesting: {enabled: true},
+            },
+            [`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${DESTINATION_POLICY_ID}` as const]: DESTINATION_POLICY_CATEGORIES,
+            [ONYXKEYS.BETAS]: [CONST.BETAS.ASAP_SUBMIT],
+        });
+
+        // When the user selects the workspace and saves
+        await moveReportToDestinationWorkspace(paidIOUReport);
+
+        // Then the post-move missingCategory violation drives waitingToFixIssues instead of waitingForAutomaticSubmit
+        const moveCall = writeSpy.mock.calls.find(([command]) => command === WRITE_COMMANDS.MOVE_IOU_REPORT_TO_EXISTING_POLICY);
+        const reportUpdate = moveCall?.[2]?.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${paidIOUReport.reportID}`);
+        expect(reportUpdate?.value).toMatchObject({
+            nextStep: {
+                messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_FIX_ISSUES,
+                icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
+                actorAccountID: CURRENT_USER_ACCOUNT_ID,
+            },
+        });
+        writeSpy.mockRestore();
     });
 });
