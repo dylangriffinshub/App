@@ -83,6 +83,7 @@ import {
     isCardConnectionBroken,
     isCardFrozen,
     isLastScrapePastDismissThreshold,
+    isCSVCardBank,
     isCSVFeedOrExpensifyCard,
     isCSVUploadFeed,
     isCustomFeed as isCustomFeedCardUtils,
@@ -1900,6 +1901,11 @@ describe('CardUtils', () => {
             expect(feedName).toBe('');
         });
 
+        it.each([null, 123])('Should return empty string for non-string feed %p', (feed) => {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Deliberately tests runtime guard for invalid feed values.
+            expect(getBankName(feed as unknown as Parameters<typeof getBankName>[0])).toBe('');
+        });
+
         it('Should return the same value for repeated calls with the same feedType (cache)', () => {
             const feed = CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE;
             expect(getBankName(feed)).toBe('Chase');
@@ -1969,6 +1975,11 @@ describe('CardUtils', () => {
             const illustration = getCardFeedIcon(feed, mockIllustrations, mockCompanyCardFeedIcons);
             // Then exact asset identity distinguishes the intended feed icon from a different valid illustration.
             expect(illustration).toBe(expectedIcon);
+        });
+
+        it.each([null, 123])('returns the generic asset for non-string bank text %p', (feed) => {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Deliberately tests runtime guard for invalid bank text.
+            expect(getCardFeedIcon(feed as unknown as Parameters<typeof getCardFeedIcon>[0], mockIllustrations, mockCompanyCardFeedIcons)).toBe(mockIllustrations.GenericCompanyCardLarge);
         });
     });
 
@@ -4016,11 +4027,34 @@ describe('CardUtils', () => {
         });
     });
 
+    describe('isCSVCardBank', () => {
+        it.each([
+            [CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD, true],
+            [CONST.COMPANY_CARD.FEED_BANK_NAME.CSV, true],
+            ['ccupload1', true],
+            ['cards_123_ccupload666', true],
+            [CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE, false],
+            [CONST.EXPENSIFY_CARD.BANK, false],
+            ['', false],
+            [undefined, false],
+            [null, false],
+            [123, false],
+            [{}, false],
+        ])('returns %s for %p', (bank, expected) => {
+            expect(isCSVCardBank(bank)).toBe(expected);
+        });
+    });
+
     describe('getCompanyCardFeed', () => {
         it('should extract the original feed from a combined feed key', () => {
             const combinedKey: CompanyCardFeedWithDomainID = `${CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE}#22222222`;
             const feed = getCompanyCardFeed(combinedKey);
             expect(feed).toBe(CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE);
+        });
+
+        it.each([undefined, null, '', 123])('returns an empty string for incomplete feed value %p', (feed) => {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Deliberately tests runtime guard for invalid feed values.
+            expect(getCompanyCardFeed(feed as unknown as Parameters<typeof getCompanyCardFeed>[0])).toBe('');
         });
     });
 
@@ -5767,6 +5801,13 @@ describe('getCompanyCardFeedWithDomainIDForCard', () => {
 
     it('returns undefined for an Expensify Card, which has no company card feed', () => {
         const card = createMock<Card>({cardID: 3, bank: CONST.EXPENSIFY_CARD.BANK, fundID: '7001'});
+
+        expect(getCompanyCardFeedWithDomainIDForCard(card)).toBeUndefined();
+    });
+
+    it.each([undefined, null, '', 123])('returns undefined when bank is incomplete (%p) even with a fundID', (bank) => {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Deliberately tests incomplete runtime card payloads.
+        const card = createMock<Card>({cardID: 4, bank: bank as unknown as Card['bank'], fundID: '7001'});
 
         expect(getCompanyCardFeedWithDomainIDForCard(card)).toBeUndefined();
     });

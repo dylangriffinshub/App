@@ -485,4 +485,99 @@ describe('PaymentMethodList', () => {
         expect(screen.getByText('Chase Checking')).toBeOnTheScreen();
         expect(screen.queryByText('Global reimbursements setup in progress.', {exact: false})).not.toBeOnTheScreen();
     });
+
+    it.each([
+        ['undefined', undefined],
+        ['null', null],
+        ['an empty string', ''],
+        ['a non-string', 123],
+    ])('renders an active personal card when bank is %s', async (_label, bank) => {
+        // Given an active personal card with an incomplete runtime bank field in Onyx
+        const card = createMock<Card>({
+            cardID: 101,
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Deliberately tests incomplete runtime Onyx data.
+            bank: bank as unknown as Card['bank'],
+            cardName: 'Personal Card - 1234',
+            fundID: '0',
+            state: CONST.EXPENSIFY_CARD.STATE.OPEN,
+            fraud: CONST.EXPENSIFY_CARD.FRAUD_TYPES.NONE,
+        });
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.CARD_LIST, createCardList(card));
+        });
+
+        // When the assigned cards list renders
+        renderAssignedCardsList();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the row renders without crashing and does not show a spurious review indicator
+        expect(screen.getByText('Personal Card')).toBeOnTheScreen();
+        expect(screen.getByText('1234', {exact: false})).toBeOnTheScreen();
+        expect(screen.queryByLabelText(/Your review is required/)).not.toBeOnTheScreen();
+    });
+
+    it.each([
+        ['undefined', undefined],
+        ['null', null],
+        ['an empty string', ''],
+        ['a non-string', 123],
+    ])('renders an active company card without a spurious review indicator when bank is %s', async (_label, bank) => {
+        // Given an active company card with a fundID and domainName but an incomplete runtime bank field
+        const card = createMock<Card>({
+            cardID: 102,
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Deliberately tests incomplete runtime Onyx data.
+            bank: bank as unknown as Card['bank'],
+            cardName: 'XXXX1234',
+            fundID: '12345',
+            domainName: DOMAIN_NAME,
+            state: CONST.EXPENSIFY_CARD.STATE.OPEN,
+            fraud: CONST.EXPENSIFY_CARD.FRAUD_TYPES.NONE,
+        });
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.CARD_LIST, createCardList(card));
+        });
+
+        // When the assigned cards list renders
+        renderAssignedCardsList();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the row renders safely with no bogus RBR dot from an invalid feed key
+        expect(screen.getByText('•••• 1234')).toBeOnTheScreen();
+        expect(screen.queryByLabelText(/Your review is required/)).not.toBeOnTheScreen();
+    });
+
+    it('preserves CSV personal and company card handling for valid bank strings', async () => {
+        // Given a valid CSV-imported personal card and a valid ccupload company card
+        const personalCSVCard = createMock<Card>({
+            cardID: 103,
+            bank: CONST.PERSONAL_CARDS.BANK_NAME.CSV,
+            cardName: 'Personal upload fallback',
+            fundID: '0',
+            state: CONST.EXPENSIFY_CARD.STATE.OPEN,
+            fraud: CONST.EXPENSIFY_CARD.FRAUD_TYPES.NONE,
+            nameValuePairs: createMock<Card['nameValuePairs']>({cardTitle: 'My CSV Card'}),
+        });
+        const companyCSVCard = createMock<Card>({
+            cardID: 104,
+            bank: 'ccupload1',
+            cardName: 'XXXX5678',
+            fundID: '12345',
+            domainName: DOMAIN_NAME,
+            state: CONST.EXPENSIFY_CARD.STATE.OPEN,
+            fraud: CONST.EXPENSIFY_CARD.FRAUD_TYPES.NONE,
+        });
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.CARD_LIST, createCardList(personalCSVCard, companyCSVCard));
+        });
+
+        // When the assigned cards list renders
+        renderAssignedCardsList();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then CSV titles, descriptions, and omitted sync status remain intact
+        expect(screen.getByText('My CSV Card')).toBeOnTheScreen();
+        expect(screen.getByText('CSV Import')).toBeOnTheScreen();
+        expect(screen.getByText('•••• 5678')).toBeOnTheScreen();
+        expect(screen.queryByText('Never synced', {exact: false})).not.toBeOnTheScreen();
+    });
 });

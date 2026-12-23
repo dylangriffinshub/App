@@ -25,7 +25,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isUsingNonProductionAPI} from '@libs/ApiUtils';
 import navigateToCardTransactions from '@libs/CardNavigationUtils';
-import {getCardFeedIcon, getPlaidInstitutionIconUrl, hasCardConnectionIssue, isPersonalCard} from '@libs/CardUtils';
+import {getCardFeedIcon, getPlaidInstitutionIconUrl, hasCardConnectionIssue, isCSVCardBank, isPersonalCard} from '@libs/CardUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -73,7 +73,7 @@ function PersonalCardDetailsPage({route}: PersonalCardDetailsPageProps) {
 
     const [card] = useOnyx(ONYXKEYS.CARD_LIST, {selector: cardByIdSelector(cardID)});
 
-    const cardBank = card?.bank ?? '';
+    const cardBank = typeof card?.bank === 'string' ? card.bank : '';
     // Matches the wallet row, so a card the wallet says to fix also offers the fix here.
     const isCardBroken = card ? hasCardConnectionIssue(card) : false;
     const isUserPersonalCard = !!(card && isPersonalCard(card));
@@ -85,7 +85,7 @@ function PersonalCardDetailsPage({route}: PersonalCardDetailsPageProps) {
     const cardholder = cardholderPersonalDetails ?? (isUserPersonalCard ? currentUserPersonalDetails : undefined);
     const displayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: cardholder, translate, formatPhoneNumber});
     const reimbursableSetting = card?.reimbursable ?? true;
-    const isCSVImportedPersonalCard = !!(isUserPersonalCard && card && (card.bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD || card.bank.includes(CONST.COMPANY_CARD.FEED_BANK_NAME.CSV)));
+    const isCSVImportedPersonalCard = !!(isUserPersonalCard && isCSVCardBank(cardBank));
 
     const removeCardFromUser = () => {
         if (!card) {

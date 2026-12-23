@@ -84,6 +84,7 @@ jest.mock('@libs/CardUtils', () => ({
     getDomainOrWorkspaceAccountID: () => 1,
     getPlaidInstitutionIconUrl: () => '',
     hasCardConnectionIssue: () => false,
+    isCSVCardBank: () => false,
     isPersonalCard: () => true,
     maskCardNumber: () => '',
 }));

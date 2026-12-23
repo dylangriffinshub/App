@@ -42,6 +42,7 @@ import {
     isCardInactive,
     isCardPendingActivate,
     isCardPendingDigitalWalletApproval,
+    isCSVCardBank,
     isExpensifyCard,
     isExpensifyCardPending,
     isExpensifyCardPendingAction,
@@ -311,25 +312,26 @@ function PaymentMethodList({
                 const isDisabled = card.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
                 const isUserExpensifyCard = isExpensifyCard(card);
                 const isUserPersonalCard = isPersonalCard(card);
-                const isCSVCard = card.bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD || card.bank.includes(CONST.COMPANY_CARD.FEED_BANK_NAME.CSV);
+                const cardBank = typeof card.bank === 'string' && card.bank ? card.bank : undefined;
+                const isCSVUploadCard = isCSVCardBank(cardBank);
                 const assignedCardsGrouped = isUserPersonalCard ? personalCardsGrouped : companyCardsGrouped;
                 const {policyID: policyIDForCard, isAdmin: isAdminForCardPolicy} = shouldShowConnectionStatus
                     ? getAssignedCardFeedAccess(card, allCardFeeds, policiesForAssignedCards, currentUserLogin)
                     : {policyID: undefined, isAdmin: false};
 
                 let icon;
-                if (isUserPersonalCard && isCSVCard) {
+                if (isUserPersonalCard && isCSVUploadCard) {
                     icon = getCardFeedIcon(CONST.COMPANY_CARD.FEED_BANK_NAME.CSV, illustrations, companyCardFeedIcons);
                 } else {
-                    icon = getCardFeedIcon(card.bank, illustrations, companyCardFeedIcons);
+                    icon = getCardFeedIcon(cardBank, illustrations, companyCardFeedIcons);
                 }
 
-                const feedNameWithDomainID = card.fundID ? getCardFeedWithDomainID(card.bank, card.fundID) : undefined;
+                const feedNameWithDomainID = card.fundID && cardBank ? getCardFeedWithDomainID(cardBank, card.fundID) : undefined;
 
                 let shouldShowRBR = false;
                 if (feedNameWithDomainID) {
                     shouldShowRBR = shouldShowRbrForFeedNameWithDomainID[feedNameWithDomainID];
-                } else if ((!shouldShowConnectionStatus || !isUserPersonalCard) && card.bank !== CONST.PERSONAL_CARDS.BANK_NAME.CSV) {
+                } else if (cardBank && (!shouldShowConnectionStatus || !isUserPersonalCard) && cardBank !== CONST.PERSONAL_CARDS.BANK_NAME.CSV) {
                     // Don't show red dot for CSV imported cards without fundID
                     shouldShowRBR = true;
                 }
@@ -373,7 +375,7 @@ function PaymentMethodList({
                 // A row showing a connection message doesn't repeat the card's own errors, unless the card has a pending action.
                 // A pending wallet approval hides them too, because that flow shows its errors on its own confirmation screen.
                 const shouldShowCardErrorMessages = (!shouldShowCardConnectionMessage && !isCardPendingDigitalWalletApproval(card)) || !!card.pendingAction;
-                const shouldShowCardLastSync = shouldShowConnectionStatus && !isUserExpensifyCard && !isCSVCard;
+                const shouldShowCardLastSync = shouldShowConnectionStatus && !isUserExpensifyCard && !isCSVUploadCard;
                 let cardLastSyncText: string | undefined;
                 if (shouldShowCardLastSync) {
                     if (card.lastScrape) {
@@ -426,9 +428,9 @@ function PaymentMethodList({
 
                 if (!isUserExpensifyCard) {
                     const lastFourPAN = lastFourNumbersFromCardName(card.cardName);
-                    const plaidUrl = getPlaidInstitutionIconUrl(card.bank);
-                    const isCSVImportCard = card.bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD;
-                    let cardTitle = isCSVImportCard ? (card.nameValuePairs?.cardTitle ?? card.cardName) : maskCardNumber(card.cardName, card.bank);
+                    const plaidUrl = getPlaidInstitutionIconUrl(cardBank);
+                    const isCSVImportCard = cardBank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD;
+                    let cardTitle = isCSVImportCard ? (card.nameValuePairs?.cardTitle ?? card.cardName) : maskCardNumber(card.cardName, cardBank);
                     let cardDescription;
                     if (isUserPersonalCard) {
                         cardTitle = customCardNames?.[card.cardID] ?? cardTitle;

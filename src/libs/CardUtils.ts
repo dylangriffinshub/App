@@ -249,8 +249,7 @@ function getCardDescription(card: Card | undefined, translate: LocalizedTranslat
     if (isTravelCard(card)) {
         return translate('cardTransactions.travelBilling');
     }
-    const isCSVCard = card.bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD || card.bank?.includes(CONST.COMPANY_CARD.FEED_BANK_NAME.CSV);
-    if (isCSVCard) {
+    if (isCSVCardBank(card.bank)) {
         return card.nameValuePairs?.cardTitle ?? card.cardName ?? '';
     }
     const isPlaid = !!getPlaidInstitutionId(card.bank);
@@ -269,8 +268,7 @@ function getCardDescriptionForSearchTable(card: Pick<Card, 'cardName' | 'lastFou
     if (isTravelCard(card)) {
         return translate('cardTransactions.travelBilling');
     }
-    const isCSVCard = card.bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD || card.bank?.includes(CONST.COMPANY_CARD.FEED_BANK_NAME.CSV);
-    if (isCSVCard) {
+    if (isCSVCardBank(card.bank)) {
         return card.nameValuePairs?.cardTitle ?? card.cardName ?? '';
     }
     const finalName = getDefaultCardName(displayName ?? '') ?? card.cardName;
@@ -862,7 +860,7 @@ function filterCardsByPersonalDetails(card: Card, searchQuery: string, personalD
 }
 
 function getCardFeedIcon(cardFeed: string | undefined, illustrations: IllustrationsType, companyCardIllustrations: CompanyCardFeedIcons): IconAsset {
-    if (cardFeed === undefined) {
+    if (typeof cardFeed !== 'string' || !cardFeed) {
         return illustrations.GenericCompanyCardLarge;
     }
 
@@ -932,6 +930,14 @@ function isCSVUploadFeed(feed: string | undefined): boolean {
     }
     const lowerFeed = feed.toLowerCase();
     return lowerFeed.startsWith(CONST.COMPANY_CARD.FEED_BANK_NAME.CSV) || lowerFeed.startsWith(CONST.COMPANY_CARD.FEED_BANK_NAME.CSV_CLASSIC);
+}
+
+/**
+ * Checks whether a card's bank/feed value identifies a CSV-uploaded card,
+ * safely handling incomplete runtime payloads where `bank` is missing or not a string.
+ */
+function isCSVCardBank(bank: unknown): boolean {
+    return typeof bank === 'string' && (bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD || bank.includes(CONST.COMPANY_CARD.FEED_BANK_NAME.CSV));
 }
 
 /**
@@ -1029,7 +1035,10 @@ function hasCompanyCardFeeds(cardFeeds: OnyxEntry<CombinedCardFeeds>): boolean {
 }
 
 function getBankName(feedType: string): string {
-    const cacheKey = feedType ?? '';
+    if (typeof feedType !== 'string') {
+        return '';
+    }
+    const cacheKey = feedType;
     const cached = getBankNameCache.get(cacheKey);
     if (cached !== undefined) {
         return cached;
@@ -1314,7 +1323,12 @@ function getCompanyCardFeedWithDomainIDForCard(card: Card): CompanyCardFeedWithD
         return undefined;
     }
 
-    return getCardFeedWithDomainID(getCompanyCardFeed(card.bank), card.fundID);
+    const companyCardFeed = getCompanyCardFeed(card.bank);
+    if (!companyCardFeed) {
+        return undefined;
+    }
+
+    return getCardFeedWithDomainID(companyCardFeed, card.fundID);
 }
 
 function splitCardFeedWithDomainID(feedName: CardFeedWithNumber | CardFeedWithDomainID | undefined): {feedName: CardFeedWithNumber; domainID: number | undefined} | undefined {
@@ -2341,7 +2355,7 @@ function getCardFeedWithoutDomainID(feedWithDomainID: string): string {
 
 /** Extract feed from feed with domainID */
 function getCompanyCardFeed(feedWithDomainID: CardFeedWithNumber | CardFeedWithDomainID | undefined): CompanyCardFeedWithNumber {
-    if (!feedWithDomainID) {
+    if (typeof feedWithDomainID !== 'string' || !feedWithDomainID) {
         return '' as CompanyCardFeedWithNumber;
     }
 
@@ -2787,6 +2801,7 @@ export {
     getCompanyFeeds,
     hasCompanyCardFeeds,
     isCustomFeed,
+    isCSVCardBank,
     isCSVUploadFeed,
     isCSVFeedOrExpensifyCard,
     getBankCardDetailsImage,

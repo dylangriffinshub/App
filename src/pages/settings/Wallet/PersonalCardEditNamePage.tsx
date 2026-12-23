@@ -13,7 +13,7 @@ import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getCardNameError, getCardNameErrorMessage, getDefaultCardName} from '@libs/CardUtils';
+import {getCardNameError, getCardNameErrorMessage, getDefaultCardName, isCSVCardBank} from '@libs/CardUtils';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import StringUtils from '@libs/StringUtils';
 
@@ -43,7 +43,7 @@ function PersonalCardEditNamePage({route}: PersonalCardEditNamePageProps) {
     const cardSelector = (cardList: OnyxEntry<CardList>) => cardByIdSelector(cardID)(cardList);
     const [card] = useOnyx(ONYXKEYS.CARD_LIST, {selector: cardSelector});
     const [cardholder] = usePersonalDetail(card?.accountID);
-    const isCSVImportedPersonalCard = !!card && (card.bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD || card.bank.includes(CONST.COMPANY_CARD.FEED_BANK_NAME.CSV));
+    const isCSVImportedPersonalCard = isCSVCardBank(card?.bank);
     const defaultValue =
         customCardNames?.[cardID] ?? (isCSVImportedPersonalCard ? card?.nameValuePairs?.cardTitle : undefined) ?? card?.cardName ?? getDefaultCardName(cardholder?.firstName);
 
