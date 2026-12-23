@@ -21,7 +21,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {openPolicyCategoriesPage} from '@libs/actions/Policy/Category';
 import Tab from '@libs/actions/Tab';
-import {clearDraftRequireFieldsRule, setDraftRequireFieldsRule, updateDraftRequireFieldsRule} from '@libs/actions/User';
+import {clearDraftRequireFieldsRule, isRequireFieldsDraftReassigned, setDraftRequireFieldsRule, updateDraftRequireFieldsRule} from '@libs/actions/User';
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {isAttendeeTrackingEnabled} from '@libs/PolicyUtils';
@@ -110,9 +110,15 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
     const initializedDraftForRuleKeyRef = useRef<string | null>(null);
 
     const category = categoryName ? policyCategories?.[categoryName] : undefined;
-    const selectedCategoryName = form?.[INPUT_IDS.CATEGORY];
+    const rawSelectedCategoryName = form?.[INPUT_IDS.CATEGORY];
+    const isReassignedDraft = isEditing && isRequireFieldsDraftReassigned(policyID, categoryName, rawSelectedCategoryName);
+    const isStaleEditDraft = isEditing && !!categoryName && !!rawSelectedCategoryName && rawSelectedCategoryName !== categoryName && !isReassignedDraft;
+    const draftForm = isStaleEditDraft ? undefined : form;
+    const activeReassignment =
+        isReassignedDraft && categoryName && rawSelectedCategoryName ? {policyID, originalCategoryName: categoryName, targetCategoryName: rawSelectedCategoryName} : undefined;
+    const selectedCategoryName = isStaleEditDraft ? categoryName : rawSelectedCategoryName;
     const selectedCategory = selectedCategoryName ? policyCategories?.[selectedCategoryName] : undefined;
-    const effectiveForm = form && selectedCategory ? getEffectiveRequireFieldsRuleForm(selectedCategory, form) : form;
+    const effectiveForm = draftForm && selectedCategory ? getEffectiveRequireFieldsRuleForm(selectedCategory, draftForm) : draftForm;
     const categoryDisplayName = selectedCategoryName ? getDecodedCategoryName(selectedCategoryName) : undefined;
     const activeRuleKey = isEditing && categoryName ? getRequireFieldsRuleKey(categoryName) : ROUTES.NEW;
     const [selectionStateForRuleKey, setSelectionStateForRuleKey] = useState(activeRuleKey);
@@ -133,7 +139,7 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
 
         if (didChangeSelectedCategory) {
             const previousCategory = previousCategoryName ? policyCategories?.[previousCategoryName] : undefined;
-            const previousEffectiveForm = form && previousCategory ? getEffectiveRequireFieldsRuleForm(previousCategory, form) : form;
+            const previousEffectiveForm = draftForm && previousCategory ? getEffectiveRequireFieldsRuleForm(previousCategory, draftForm) : draftForm;
             const preservedSettings: Partial<RequireFieldsRuleForm> = {};
             const nextTouchedFields = new Set<RequireFieldsRuleSettingFieldKey>();
 
@@ -144,7 +150,7 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
                     fieldKey,
                     category: previousCategory,
                     effectiveForm: previousEffectiveForm,
-                    rawForm: form,
+                    rawForm: draftForm,
                     originalCategoryName: isEditing ? categoryName : undefined,
                     touchedFields,
                     clearedFields,
@@ -166,17 +172,20 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
 
             // Replace the draft with only preserved settings so unset fields stay unset.
             if (selectedCategoryName) {
-                setDraftRequireFieldsRule({
-                    [INPUT_IDS.CATEGORY]: selectedCategoryName,
-                    ...preservedSettings,
-                });
+                setDraftRequireFieldsRule(
+                    {
+                        [INPUT_IDS.CATEGORY]: selectedCategoryName,
+                        ...preservedSettings,
+                    },
+                    activeReassignment,
+                );
             }
         }
     }
 
     // Remount after a category change loses local touched state — rebuild it from the draft.
-    if (isEditing && categoryName && selectedCategoryName && selectedCategoryName !== categoryName && form) {
-        const draftSettingKeys = getDefinedSettingFieldKeys(form);
+    if (isEditing && categoryName && selectedCategoryName && selectedCategoryName !== categoryName && draftForm) {
+        const draftSettingKeys = getDefinedSettingFieldKeys(draftForm);
         if (draftSettingKeys.some((fieldKey) => !touchedFields.has(fieldKey))) {
             setTouchedFields(new Set([...touchedFields, ...draftSettingKeys]));
         }
@@ -189,9 +198,9 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
         if (!isEditing) {
             if (initializedDraftForRuleKeyRef.current !== ROUTES.NEW) {
                 initializedDraftForRuleKeyRef.current = ROUTES.NEW;
-                if (!isEmptyObject(form)) {
+                if (!isEmptyObject(draftForm)) {
                     // eslint-disable-next-line react-hooks/set-state-in-effect -- Seed local selection state from the seeded draft.
-                    setTouchedFields(new Set(getDefinedSettingFieldKeys(form)));
+                    setTouchedFields(new Set(getDefinedSettingFieldKeys(draftForm)));
                 } else {
                     setDraftRequireFieldsRule(initialCategoryName ? {[INPUT_IDS.CATEGORY]: initialCategoryName} : {});
                 }
@@ -209,8 +218,8 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
             return;
         }
 
-        // User already reassigned the draft to another category — don't overwrite it.
-        if (form?.[INPUT_IDS.CATEGORY] && form[INPUT_IDS.CATEGORY] !== categoryName) {
+        // User already reassigned the draft to another category in this session — don't overwrite it.
+        if (isReassignedDraft) {
             initializedDraftForRuleKeyRef.current = ruleKey;
             return;
         }
@@ -224,7 +233,7 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
             [INPUT_IDS.CATEGORY]: categoryName,
             ...getRequireFieldsFormFromCategory(category),
         });
-    }, [category, categoryName, form, initialCategoryName, isEditing]);
+    }, [category, categoryName, draftForm, initialCategoryName, isEditing, isReassignedDraft]);
 
     const fetchPolicyData = () => {
         if (!policy?.areCategoriesEnabled || policyCategories) {
@@ -272,14 +281,14 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
     // still sees areCommentsRequired / receipt overrides if the draft category is briefly missing.
     const categoryForRule = selectedCategory ?? category;
 
-    const errorMessage = getRequireFieldsRuleValidationError(form, categoryForRule, translate, isEditing, touchedFields, clearedFields);
+    const errorMessage = getRequireFieldsRuleValidationError(draftForm, categoryForRule, translate, isEditing, touchedFields, clearedFields);
 
     const getFieldDisplaySetting = (fieldKey: RequireFieldsRuleSettingFieldKey): FieldRequirementsDirection | undefined =>
         getRequireFieldsDisplayedSetting({
             fieldKey,
             category: categoryForRule,
-            effectiveForm: form && categoryForRule ? getEffectiveRequireFieldsRuleForm(categoryForRule, form) : effectiveForm,
-            rawForm: form,
+            effectiveForm: draftForm && categoryForRule ? getEffectiveRequireFieldsRuleForm(categoryForRule, draftForm) : effectiveForm,
+            rawForm: draftForm,
             originalCategoryName: isEditing ? categoryName : undefined,
             touchedFields,
             clearedFields,
@@ -322,17 +331,17 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
 
             // Drop deselected values from the draft (needed after category reassignment where
             // display reads explicit draft keys instead of touched state alone).
-            if (form) {
+            if (draftForm) {
                 const nextDraft: Partial<RequireFieldsRuleForm> = {
-                    [INPUT_IDS.CATEGORY]: form[INPUT_IDS.CATEGORY],
+                    [INPUT_IDS.CATEGORY]: draftForm[INPUT_IDS.CATEGORY],
                 };
                 for (const settingFieldKey of REQUIRE_FIELDS_SETTING_FIELD_KEYS) {
-                    if (keysToClear.includes(settingFieldKey) || form[settingFieldKey] === undefined) {
+                    if (keysToClear.includes(settingFieldKey) || draftForm[settingFieldKey] === undefined) {
                         continue;
                     }
-                    nextDraft[settingFieldKey] = form[settingFieldKey];
+                    nextDraft[settingFieldKey] = draftForm[settingFieldKey];
                 }
-                setDraftRequireFieldsRule(nextDraft);
+                setDraftRequireFieldsRule(nextDraft, activeReassignment);
             }
 
             setShouldShowError(false);
@@ -367,11 +376,11 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
     };
 
     const handleSave = () => {
-        if (!form) {
+        if (!draftForm) {
             return;
         }
 
-        const formToSave = getEffectiveRequireFieldsRuleForm(selectedCategory, form);
+        const formToSave = getEffectiveRequireFieldsRuleForm(selectedCategory, draftForm);
         const savedCategory = formToSave[INPUT_IDS.CATEGORY];
         const originalCategoryName = categoryName;
         const didChangeCategory = isEditing && !!originalCategoryName && !!savedCategory && savedCategory !== originalCategoryName;
@@ -479,7 +488,7 @@ function RequireFieldsRulePageBase({policyID, categoryName, initialCategoryName,
         />
     ) : null;
 
-    const categoryError = canEditCategory && shouldShowError && !form?.[INPUT_IDS.CATEGORY] ? translate('common.error.fieldRequired') : '';
+    const categoryError = canEditCategory && shouldShowError && !draftForm?.[INPUT_IDS.CATEGORY] ? translate('common.error.fieldRequired') : '';
 
     return (
         <AccessOrNotFoundWrapper

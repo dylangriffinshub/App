@@ -2234,8 +2234,30 @@ function clearDraftSpendRule() {
     Onyx.set(ONYXKEYS.FORMS.SPEND_RULE_FORM, null);
 }
 
-function setDraftRequireFieldsRule(ruleData: Partial<RequireFieldsRuleForm>) {
+type RequireFieldsDraftReassignment = {
+    policyID: string;
+    originalCategoryName: string;
+    targetCategoryName: string;
+};
+
+// Tracks an intentional in-session category change while editing a Require fields rule so a stale
+// draft left from another category (or tab/session) is never mistaken for a user reassignment.
+let requireFieldsDraftReassignment: RequireFieldsDraftReassignment | null = null;
+
+function setDraftRequireFieldsRule(ruleData: Partial<RequireFieldsRuleForm>, reassignment?: RequireFieldsDraftReassignment) {
+    requireFieldsDraftReassignment = reassignment ?? null;
     Onyx.set(ONYXKEYS.FORMS.REQUIRE_FIELDS_RULE_FORM, ruleData);
+}
+
+function isRequireFieldsDraftReassigned(policyID: string, originalCategoryName: string | undefined, draftCategoryName: string | undefined): boolean {
+    return (
+        !!originalCategoryName &&
+        !!draftCategoryName &&
+        requireFieldsDraftReassignment !== null &&
+        requireFieldsDraftReassignment.policyID === policyID &&
+        requireFieldsDraftReassignment.originalCategoryName === originalCategoryName &&
+        requireFieldsDraftReassignment.targetCategoryName === draftCategoryName
+    );
 }
 
 function updateDraftRequireFieldsRule(ruleData: Partial<RequireFieldsRuleForm>) {
@@ -2243,6 +2265,7 @@ function updateDraftRequireFieldsRule(ruleData: Partial<RequireFieldsRuleForm>) 
 }
 
 function clearDraftRequireFieldsRule() {
+    requireFieldsDraftReassignment = null;
     Onyx.set(ONYXKEYS.FORMS.REQUIRE_FIELDS_RULE_FORM, null);
 }
 
@@ -2343,6 +2366,7 @@ export {
     updateDraftSpendRule,
     clearDraftSpendRule,
     setDraftRequireFieldsRule,
+    isRequireFieldsDraftReassigned,
     updateDraftRequireFieldsRule,
     clearDraftRequireFieldsRule,
     setDraftFlagForReviewRule,
@@ -2356,4 +2380,4 @@ export {
     dismissMarketingWindow,
 };
 
-export {type LockAccountOnyxKey};
+export {type LockAccountOnyxKey, type RequireFieldsDraftReassignment};

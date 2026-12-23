@@ -8,7 +8,7 @@ import usePolicyCategoryPickerCategories from '@hooks/usePolicyCategoryPickerCat
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {setDraftRequireFieldsRule} from '@libs/actions/User';
+import {isRequireFieldsDraftReassigned, setDraftRequireFieldsRule} from '@libs/actions/User';
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {categoryHasAnyRequireFieldsRule, getEffectiveRequireFieldsRuleForm, getRequireFieldsDisplayedSetting, getRequireFieldsRuleBackToRoute} from '@libs/RequireFieldsRulesUtils';
@@ -43,7 +43,11 @@ function RequireFieldsRuleCategoryPageBase({policyID, categoryName}: RequireFiel
 
     const [form] = useOnyx(ONYXKEYS.FORMS.REQUIRE_FIELDS_RULE_FORM);
 
-    const selectedCategoryName = form?.[INPUT_IDS.CATEGORY];
+    const rawSelectedCategoryName = form?.[INPUT_IDS.CATEGORY];
+    const isReassignedDraft = isEditing && isRequireFieldsDraftReassigned(policyID, categoryName, rawSelectedCategoryName);
+    const isStaleEditDraft = isEditing && !!categoryName && !!rawSelectedCategoryName && rawSelectedCategoryName !== categoryName && !isReassignedDraft;
+    const draftForm = isStaleEditDraft ? undefined : form;
+    const selectedCategoryName = isStaleEditDraft ? categoryName : (rawSelectedCategoryName ?? (isEditing ? categoryName : undefined));
 
     const {
         categories,
@@ -78,7 +82,7 @@ function RequireFieldsRuleCategoryPageBase({policyID, categoryName}: RequireFiel
         const preservedSettings: Partial<RequireFieldsRuleForm> = {
             [INPUT_IDS.CATEGORY]: value,
         };
-        const effectiveForm = form && selectedCategory ? getEffectiveRequireFieldsRuleForm(selectedCategory, form) : form;
+        const effectiveForm = draftForm && selectedCategory ? getEffectiveRequireFieldsRuleForm(selectedCategory, draftForm) : draftForm;
 
         for (const fieldKey of SETTING_FIELD_KEYS) {
             if (isEditing) {
@@ -89,7 +93,7 @@ function RequireFieldsRuleCategoryPageBase({policyID, categoryName}: RequireFiel
                     fieldKey,
                     category: selectedCategory,
                     effectiveForm,
-                    rawForm: form,
+                    rawForm: draftForm,
                     originalCategoryName: categoryName,
                     isEditing: true,
                 });
@@ -101,13 +105,14 @@ function RequireFieldsRuleCategoryPageBase({policyID, categoryName}: RequireFiel
             }
 
             // Create drafts only contain fields the user has set.
-            const formValue = form?.[fieldKey];
+            const formValue = draftForm?.[fieldKey];
             if (formValue !== undefined) {
                 preservedSettings[fieldKey] = formValue;
             }
         }
 
-        setDraftRequireFieldsRule(preservedSettings);
+        const reassignment = isEditing && categoryName && value && value !== categoryName ? {policyID, originalCategoryName: categoryName, targetCategoryName: value} : undefined;
+        setDraftRequireFieldsRule(preservedSettings, reassignment);
     };
 
     let content: React.ReactNode;

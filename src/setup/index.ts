@@ -141,6 +141,7 @@ export default function () {
             ONYXKEYS.RAM_ONLY_WISE_ONBOARDING_PENDING_SAVES,
             ONYXKEYS.RAM_ONLY_WISE_INTRO_READ_BANK_ACCOUNT_ID,
             ONYXKEYS.RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS,
+            ONYXKEYS.FORMS.REQUIRE_FIELDS_RULE_FORM,
         ],
         // Derived values are recomputed by every tab, a write counter only means something in the tab that owns it,
         // and a loading flag or running save left behind by a closed tab would never be cleared in the others.
@@ -187,6 +188,7 @@ export default function () {
             ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CATEGORIES_LOADING_STATE,
             ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS,
             ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE,
+            ONYXKEYS.FORMS.REQUIRE_FIELDS_RULE_FORM,
         ],
     });
 
