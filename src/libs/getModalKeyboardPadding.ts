@@ -5,7 +5,7 @@ type ModalKeyboardPaddingParams = {
     /** Height of the safe-area frame (useWindowDimensions) */
     frameHeight: number;
 
-    /** Height of the window the modal is laid out in (Dimensions.get('window')) */
+    /** Height of the modal dialog window measured from its container (not Dimensions.get('window'), which reflects the Activity window) */
     windowHeight: number;
 
     safeAreaPaddingTop: number;

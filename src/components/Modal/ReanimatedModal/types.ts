@@ -4,7 +4,7 @@ import type {AnchorType} from '@components/PopoverProvider/types';
 import type CONST from '@src/CONST';
 
 import type {ComponentRef, ReactNode, Ref, RefObject} from 'react';
-import type {NativeSyntheticEvent, StyleProp, View, ViewProps, ViewStyle} from 'react-native';
+import type {LayoutChangeEvent, NativeSyntheticEvent, StyleProp, View, ViewProps, ViewStyle} from 'react-native';
 import type {SharedValue} from 'react-native-reanimated';
 import type {ValueOf} from 'type-fest';
 
@@ -145,6 +145,9 @@ type ReanimatedModalProps = ViewProps &
          * which is the case for triggers that blur themselves to avoid a focus ring (the FAB, the composer "+").
          */
         launcherRef?: RefObject<AnchorType>;
+
+        /** Called when the modal container filling the dialog window changes size. */
+        onContainerLayout?: (event: LayoutChangeEvent) => void;
 
         shouldIgnoreBackHandlerDuringTransition?: boolean;
     };

@@ -1,3 +1,4 @@
+import ModalContext from '@components/Modal/ModalContext';
 import PopoverWithMeasuredContent from '@components/PopoverWithMeasuredContent';
 
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
@@ -24,8 +25,8 @@ import type {StyleProp, ViewStyle} from 'react-native';
 
 import {useIsFocused} from '@react-navigation/core';
 import {willAlertModalBecomeVisibleSelector} from '@selectors/Modal';
-import React, {useRef, useState} from 'react';
-import {Dimensions, View} from 'react-native';
+import React, {useContext, useRef, useState} from 'react';
+import {View} from 'react-native';
 import {useReanimatedKeyboardAnimation} from 'react-native-keyboard-controller';
 import Animated, {useAnimatedStyle} from 'react-native-reanimated';
 
@@ -60,6 +61,37 @@ const ANCHOR_ORIGIN = {
     vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
 };
 
+type FilterSheetKeyboardContainerProps = {
+    containerStyles: StyleProp<ViewStyle>;
+    frameWidth: number;
+    frameHeight: number;
+    safeAreaPaddingTop: number;
+    safeAreaPaddingBottom: number;
+    children: ReactNode;
+};
+
+function FilterSheetKeyboardContainer({containerStyles, frameWidth, frameHeight, safeAreaPaddingTop, safeAreaPaddingBottom, children}: FilterSheetKeyboardContainerProps) {
+    const styles = useThemeStyles();
+    const {modalWindowSize} = useContext(ModalContext);
+    const {height: keyboardOffset} = useReanimatedKeyboardAnimation();
+    // Use the measured modal dialog height from ModalContext rather than Dimensions.get('window').height, which reflects the Activity
+    // window and excludes system bars when RN's edge-to-edge flag is off even if the translucent modal dialog extends behind the nav bar.
+    // Fall back to frameHeight while unmeasured or mid-rotation so padding never under-compensates for the keyboard.
+    const hasCurrentModalSize = modalWindowSize !== undefined && Math.abs(modalWindowSize.width - frameWidth) <= 1;
+    const modalWindowHeight = hasCurrentModalSize ? modalWindowSize.height : frameHeight;
+    const keyboardRoomStyle = useAnimatedStyle(() => ({
+        paddingBottom: getModalKeyboardPadding({
+            keyboardHeight: -keyboardOffset.get(),
+            frameHeight,
+            windowHeight: modalWindowHeight,
+            safeAreaPaddingTop,
+            safeAreaPaddingBottom,
+        }),
+    }));
+
+    return <Animated.View style={[containerStyles, styles.flexShrink1, keyboardRoomStyle]}>{children}</Animated.View>;
+}
+
 function FilterPopupButton({
     popoverWidth,
     wrapperStyle,
@@ -84,19 +116,8 @@ function FilterPopupButton({
     const {paddingTop: safeAreaPaddingTop, paddingBottom: safeAreaPaddingBottom} = useSafeAreaPaddings(true);
     // The modal's avoidKeyboard pads from a modal-local frame and falls short when the modal window is inset, so on phones the sheet pads itself and drops the landscape height cap that would clip it.
     const shouldPadForKeyboard = isSmallScreenWidth && !isTablet();
-    const {height: keyboardOffset} = useReanimatedKeyboardAnimation();
-    const {windowHeight} = useWindowDimensions();
+    const {windowWidth, windowHeight} = useWindowDimensions();
     const viewportOffsetTop = useViewportOffsetTop();
-    const modalWindowHeight = Dimensions.get('window').height;
-    const keyboardRoomStyle = useAnimatedStyle(() => ({
-        paddingBottom: getModalKeyboardPadding({
-            keyboardHeight: -keyboardOffset.get(),
-            frameHeight: windowHeight,
-            windowHeight: modalWindowHeight,
-            safeAreaPaddingTop,
-            safeAreaPaddingBottom,
-        }),
-    }));
     const triggerRef = useRef<ComponentRef<typeof View> | null>(null);
     const anchorRef = useRef<ComponentRef<typeof View> | null>(null);
     const [isOverlayVisible, setIsOverlayVisible] = useState(false);
@@ -185,7 +206,19 @@ function FilterPopupButton({
                     shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode={false}
                     enableEdgeToEdgeBottomSafeAreaPadding
                 >
-                    <Animated.View style={[containerStyles, styles.flexShrink1, shouldPadForKeyboard ? keyboardRoomStyle : bottomSafeAreaPaddingStyle]}>{popoverContent}</Animated.View>
+                    {shouldPadForKeyboard ? (
+                        <FilterSheetKeyboardContainer
+                            containerStyles={containerStyles}
+                            frameWidth={windowWidth}
+                            frameHeight={windowHeight}
+                            safeAreaPaddingTop={safeAreaPaddingTop}
+                            safeAreaPaddingBottom={safeAreaPaddingBottom}
+                        >
+                            {popoverContent}
+                        </FilterSheetKeyboardContainer>
+                    ) : (
+                        <View style={[containerStyles, styles.flexShrink1, bottomSafeAreaPaddingStyle]}>{popoverContent}</View>
+                    )}
                 </PopoverWithMeasuredContent>
             )}
         </View>

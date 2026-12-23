@@ -2,6 +2,11 @@ import type ModalType from '@src/types/utils/ModalType';
 
 import {createContext} from 'react';
 
+type ModalWindowSize = {
+    width: number;
+    height: number;
+};
+
 type ModalContextType = {
     // The type of the currently displayed modal, or undefined if there is no currently displayed modal.
     // Note that React Native can only display one modal at a time.
@@ -9,6 +14,9 @@ type ModalContextType = {
 
     // Whether the modal already wraps its children in a vertical ScrollView, so children must not nest another vertical scroller.
     isContentWrappedInScrollView?: boolean;
+
+    // Measured width and height of the modal dialog's full-height container (for bottom-docked modals).
+    modalWindowSize?: ModalWindowSize;
     default: boolean;
 };
 
@@ -18,3 +26,4 @@ type ModalContextType = {
 const ModalContext = createContext<ModalContextType>({default: true});
 
 export default ModalContext;
+export type {ModalWindowSize};

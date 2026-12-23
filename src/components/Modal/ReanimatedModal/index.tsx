@@ -62,6 +62,7 @@ function ReanimatedModal({
     shouldEnableNewFocusManagement,
     shouldReturnFocus,
     launcherRef,
+    onContainerLayout,
     ...props
 }: ReanimatedModalProps) {
     const [isVisibleState, setIsVisibleState] = useState(isVisible);
@@ -192,6 +193,7 @@ function ReanimatedModal({
             type={type}
             onSwipeComplete={onSwipeComplete}
             swipeDirection={swipeDirection}
+            onLayout={onContainerLayout}
         >
             {children}
         </Container>

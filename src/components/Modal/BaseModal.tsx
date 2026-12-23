@@ -44,6 +44,7 @@ import React, {useContext, useEffect, useRef, useState} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import {Animated, View} from 'react-native';
 
+import type {ModalWindowSize} from './ModalContext';
 import type BaseModalProps from './types';
 
 import ModalContext from './ModalContext';
@@ -121,6 +122,7 @@ function BaseModal({
 
     const [modalOverlapsWithTopSafeArea, setModalOverlapsWithTopSafeArea] = useState(false);
     const [modalHeight, setModalHeight] = useState(0);
+    const [modalWindowSize, setModalWindowSize] = useState<ModalWindowSize | undefined>(undefined);
 
     const insets = useSafeAreaInsets();
     const hasVerticalBar = useHasVerticalBar();
@@ -272,6 +274,19 @@ function BaseModal({
         setModalHeight(e.nativeEvent.layout.height);
     };
 
+    const handleContainerLayout = (e: LayoutChangeEvent) => {
+        const {width, height} = e.nativeEvent.layout;
+        if (width <= 0 || height <= 0) {
+            return;
+        }
+        setModalWindowSize((previous) => {
+            if (previous && Math.abs(previous.width - width) <= 1 && Math.abs(previous.height - height) <= 1) {
+                return previous;
+            }
+            return {width, height};
+        });
+    };
+
     const {isInNarrowPane} = useContext(NarrowPaneContext);
 
     // A right docked modal opened from inside the RHP sits on the RHP's own card, so it must not dim it or add a second shadow.
@@ -349,9 +364,11 @@ function BaseModal({
 
     const shouldWrapChildrenInScrollView = shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode && isBottomDockedModalInLandscapeMode;
 
+    const isBottomDockedModal = type === CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED;
     const modalContextValue = {
         activeModalType: isVisible ? type : undefined,
         isContentWrappedInScrollView: shouldWrapChildrenInScrollView,
+        modalWindowSize: isBottomDockedModal ? modalWindowSize : undefined,
         default: false,
     };
 
@@ -426,6 +443,7 @@ function BaseModal({
                         statusBarTranslucent={statusBarTranslucent}
                         navigationBarTranslucent={navigationBarTranslucent}
                         onLayout={onLayout}
+                        onContainerLayout={isBottomDockedModal ? handleContainerLayout : undefined}
                         avoidKeyboard={avoidKeyboard}
                         customBackdrop={shouldUseCustomBackdrop ? <Overlay onPress={handleBackdropPress} /> : undefined}
                         type={type}
