@@ -8,6 +8,7 @@ import {openSearchCategoryFiltersPage} from '@libs/actions/Search';
 import {getSearchOptions} from '@libs/OptionsListUtils';
 import type * as SearchAutocompleteUtils from '@libs/SearchAutocompleteUtils';
 import type * as SearchQueryUtils from '@libs/SearchQueryUtils';
+import type * as SearchUIUtils from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -125,7 +126,7 @@ jest.mock('@hooks/useExportedToFilterOptions', () => ({
 const {parseForAutocomplete} = jest.requireMock<{parseForAutocomplete: jest.Mock}>('@libs/SearchAutocompleteUtils');
 const {getUserFriendlyKey} = jest.requireMock<{getUserFriendlyKey: jest.Mock}>('@libs/SearchQueryUtils');
 const {getExpensifyTeamExclusions} = jest.requireMock<{getExpensifyTeamExclusions: jest.Mock}>('@libs/PolicyUtils');
-const {getHasOptionAvailability} = jest.requireMock<{getHasOptionAvailability: jest.Mock}>('@libs/SearchUIUtils');
+const {getDatePresets, getHasOptionAvailability} = jest.requireMock<{getDatePresets: jest.Mock; getHasOptionAvailability: jest.Mock}>('@libs/SearchUIUtils');
 const mockedUseNetwork = jest.mocked(useNetwork);
 const mockedOpenSearchCategoryFiltersPage = jest.mocked(openSearchCategoryFiltersPage);
 const mockedGetSearchOptions = jest.mocked(getSearchOptions);
@@ -673,6 +674,44 @@ describe('useAutocompleteSuggestions', () => {
         expect(result.current.at(0)?.filterKey).toBe(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED);
         expect(result.current.map((item) => item.text)).toEqual(['today', 'yesterday', 'lastWeek', 'lastMonth'].sort());
         expect(getUserFriendlyKey).toHaveBeenCalledWith(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED);
+    });
+
+    it.each([
+        {query: 'type:expense-report -export-failed:', negated: true},
+        {query: 'type:expense-report export-failed:', negated: false},
+        {query: 'type:expense-report -exportFailed:', negated: true},
+        {query: 'type:expense-report exportFailed:', negated: false},
+    ])('suggests date presets including never for $query', ({query, negated}) => {
+        // Given an explicit expense-report query using the real date preset list
+        const actualGetDatePresets = jest.requireActual<typeof SearchUIUtils>('@libs/SearchUIUtils').getDatePresets;
+        getDatePresets.mockImplementationOnce(actualGetDatePresets);
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED, negated, value: '', start: query.length, length: 0},
+            ranges: [{key: CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE, negated: false, value: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, start: 5, length: 14}],
+        });
+
+        // When autocomplete suggestions are computed for the explicit expense-report query
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: query}));
+
+        // Then exportFailed passes the type-support guard and includes the never preset in the returned suggestions
+        expect(result.current.length).toBeGreaterThan(0);
+        expect(result.current.at(0)?.filterKey).toBe(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED);
+        expect(result.current.map((item) => item.text)).toContain(CONST.SEARCH.DATE_PRESETS.NEVER);
+        expect(getUserFriendlyKey).toHaveBeenCalledWith(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED);
+    });
+
+    it('returns no suggestions for export-failed: on unsupported chat searches', () => {
+        // Given an explicit chat query where exportFailed is unsupported
+        parseForAutocomplete.mockReturnValue({
+            autocomplete: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED, negated: false, value: '', start: 24, length: 0},
+            ranges: [{key: CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE, negated: false, value: CONST.SEARCH.DATA_TYPES.CHAT, start: 5, length: 4}],
+        });
+
+        // When autocomplete suggestions are computed
+        const {result} = renderHook(() => useAutocompleteSuggestions({...defaultParams, autocompleteQueryValue: 'type:chat export-failed:'}));
+
+        // Then the type-support guard still suppresses suggestions
+        expect(result.current).toEqual([]);
     });
 
     it('returns boolean suggestions for reimbursable key', () => {

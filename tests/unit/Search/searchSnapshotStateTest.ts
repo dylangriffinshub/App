@@ -236,6 +236,8 @@ describe('search snapshot terminal state', () => {
         ['type:expense-report reimbursable:yes', 'search.searchResults.unsupportedFilterForType'],
         ['type:expense-report amount:1014.60', 'search.searchResults.unsupportedFilterForType'],
         ['type:expense workflowStage:created-submitted', 'search.searchResults.unsupportedFilterForType'],
+        ['type:chat export-failed:never', 'search.searchResults.unsupportedFilterForType'],
+        ['type:task export-failed:never', 'search.searchResults.unsupportedFilterForType'],
         [`type:expense-report ${Array.from({length: 77}, (_, index) => `R00${String(index).padStart(9, '0')}`).join(' ')}`, 'search.searchResults.tooManyKeywords'],
     ] as const)('rejects invalid query %s before sending it', async (inputQuery, translationKey) => {
         // Given a raw query that fails local validation
@@ -262,6 +264,12 @@ describe('search snapshot terminal state', () => {
         Array.from({length: CONST.SEARCH.MAX_KEYWORD_TOKENS}, (_, index) => `word${index}`).join(' '),
         'type:EXPENSE groupBy:category',
         'type:expense-report group-by:paid-by',
+        'type:expense-report -export-failed:never',
+        'type:expense-report export-failed:never',
+        'type:expense-report -exportFailed:never',
+        'type:expense-report exportFailed:never',
+        'type:expense-report export-failed>=2026-11-08',
+        'type:bill -export-failed:never',
         'type:CHAT is:unread',
     ])('sends supported query %s to the server', async (inputQuery) => {
         // Given a supported query, including the keyword boundary and suggested alternatives
