@@ -7,14 +7,31 @@ import {AttachmentStateContext} from '@pages/media/AttachmentModalScreen/Attachm
 import type {ImageLoadEventData} from 'expo-image';
 
 import {Image as ExpoImage} from 'expo-image';
-import React, {useContext, useEffect} from 'react';
+import React, {useContext, useEffect, useState} from 'react';
 
 import type {BaseImageProps} from './types';
 
-// `recyclingKey` is pulled out so it never reaches the spread below: web keeps the key derived from the source.
 function BaseImage({onLoad, onLoadStart, source, style, recyclingKey, ...props}: BaseImageProps) {
     const cachedSource = useCachedImageSource(typeof source === 'object' && !Array.isArray(source) ? source : undefined);
-    const resolvedSource = cachedSource !== undefined ? cachedSource : source;
+    const nextResolvedSource = cachedSource !== undefined ? cachedSource : source;
+    const nextResolvedSourceKey =
+        nextResolvedSource && typeof nextResolvedSource === 'object' && !Array.isArray(nextResolvedSource) && 'uri' in nextResolvedSource
+            ? nextResolvedSource.uri
+            : getImageRecyclingKey(nextResolvedSource ?? undefined);
+    const [previousLoaded, setPreviousLoaded] = useState<{recyclingKey: string; sourceKey: string | undefined; source: NonNullable<BaseImageProps['source']>}>();
+
+    if (
+        recyclingKey &&
+        cachedSource !== null &&
+        nextResolvedSource &&
+        (previousLoaded?.recyclingKey !== recyclingKey || previousLoaded.sourceKey !== nextResolvedSourceKey)
+    ) {
+        setPreviousLoaded({recyclingKey, sourceKey: nextResolvedSourceKey, source: nextResolvedSource});
+    }
+
+    // Keep showing the previously loaded picture for the same attachment while the auth-image cache fetches the remote URL.
+    const isPendingSamePicture = cachedSource === null && !!recyclingKey && previousLoaded?.recyclingKey === recyclingKey;
+    const resolvedSource = isPendingSamePicture ? previousLoaded.source : nextResolvedSource;
 
     const {setAttachmentLoaded, isAttachmentLoaded} = useContext(AttachmentStateContext);
     useEffect(() => {
@@ -50,7 +67,7 @@ function BaseImage({onLoad, onLoadStart, source, style, recyclingKey, ...props}:
             // Only subscribe to onLoad when a handler is provided to avoid unnecessary event registrations, optimizing performance.
             onLoad={onLoad ? imageLoadedSuccessfully : undefined}
             source={resolvedSource}
-            recyclingKey={getImageRecyclingKey(source)}
+            recyclingKey={recyclingKey ?? getImageRecyclingKey(source)}
             style={style}
             {...props}
         />

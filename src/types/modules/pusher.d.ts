@@ -4,6 +4,8 @@ declare global {
         name?: string;
         source: string;
         uri?: string;
+        width?: number;
+        height?: number;
     }
 }
 

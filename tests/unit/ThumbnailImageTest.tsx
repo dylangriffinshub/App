@@ -58,4 +58,41 @@ describe('ThumbnailImage', () => {
         );
         expect(mockUseThumbnailDimensions).toHaveBeenLastCalledWith(400, 100);
     });
+
+    it('preserves measured dimensions across URI swaps for the same recyclingKey and resets when recyclingKey changes', () => {
+        // Given an uploaded attachment measured at its local blob URL.
+        const view = render(
+            <ThumbnailImage
+                previewSourceURL="blob:https://staging.new.expensify.com/local-1"
+                recyclingKey="attachment-1"
+                isAuthTokenRequired={false}
+            />,
+        );
+        act(() => mockOnMeasure?.({width: 800, height: 160}));
+        expect(mockUseThumbnailDimensions).toHaveBeenLastCalledWith(800, 160);
+
+        // When the same attachment transitions to a cached blob URL or remote URL without width/height attributes.
+        view.rerender(
+            <ThumbnailImage
+                previewSourceURL="https://staging.new.expensify.com/chat-attachments/1/shot.jpg"
+                recyclingKey="attachment-1"
+                isAuthTokenRequired
+            />,
+        );
+
+        // Then it keeps the measured aspect ratio instead of snapping back to 200x200.
+        expect(mockUseThumbnailDimensions).toHaveBeenLastCalledWith(800, 160);
+
+        // When a recycled row displays a different attachment.
+        view.rerender(
+            <ThumbnailImage
+                previewSourceURL="https://staging.new.expensify.com/chat-attachments/2/other.jpg"
+                recyclingKey="attachment-2"
+                isAuthTokenRequired
+            />,
+        );
+
+        // Then it starts from the default dimensions rather than inheriting the previous attachment's size.
+        expect(mockUseThumbnailDimensions).toHaveBeenLastCalledWith(200, 200);
+    });
 });

@@ -684,4 +684,25 @@ describe('validateAttachmentFile', () => {
             }
         });
     });
+
+    describe('image dimensions on web File path', () => {
+        it('copies decoded width and height onto the validated image File', async () => {
+            const createObjectURLSpy = jest.spyOn(URL, 'createObjectURL').mockReturnValue('blob:image-url');
+            mockFileUtils.validateImageForCorruption.mockResolvedValue({width: 1280, height: 240});
+            try {
+                const file: FileObject = new File([new Blob(['image-bytes'], {type: 'image/png'})], 'filmstrip.png', {type: 'image/png'});
+
+                const result = await validateAttachmentFile(file);
+
+                expect(result.isValid).toBe(true);
+                if (!result.isValid) {
+                    throw new Error('validateAttachmentFile should return a valid result');
+                }
+                expect(result.file.width).toBe(1280);
+                expect(result.file.height).toBe(240);
+            } finally {
+                createObjectURLSpy.mockRestore();
+            }
+        });
+    });
 });

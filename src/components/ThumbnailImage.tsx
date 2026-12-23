@@ -105,10 +105,11 @@ function ThumbnailImage({
     const [failedLoadKey, setFailedLoadKey] = useState<{url: string | SingleImageSource; isOffline: boolean} | null>(null);
     const failedToLoad = failedLoadKey !== null && failedLoadKey.url === previewSourceURL && failedLoadKey.isOffline === isOffline;
 
-    const cachedDimensions = shouldDynamicallyResize && typeof previewSourceURL === 'string' ? thumbnailDimensionsCache.get(previewSourceURL) : null;
-    const [measuredDimensions, setMeasuredDimensions] = useState<{url: string | SingleImageSource; width: number; height: number} | null>(null);
+    const dimensionKey = recyclingKey ? `recyclingKey:${recyclingKey}` : previewSourceURL;
+    const cachedDimensions = shouldDynamicallyResize && typeof dimensionKey === 'string' ? thumbnailDimensionsCache.get(dimensionKey) : null;
+    const [measuredDimensions, setMeasuredDimensions] = useState<{key: string | SingleImageSource; width: number; height: number} | null>(null);
     const imageDimensions =
-        measuredDimensions?.url === previewSourceURL ? measuredDimensions : {width: cachedDimensions?.width ?? imageWidth, height: cachedDimensions?.height ?? imageHeight};
+        measuredDimensions?.key === dimensionKey ? measuredDimensions : {width: cachedDimensions?.width ?? imageWidth, height: cachedDimensions?.height ?? imageHeight};
     const {thumbnailDimensionsStyles} = useThumbnailDimensions(imageDimensions.width, imageDimensions.height);
     const StyleUtils = useStyleUtils();
 
@@ -117,11 +118,11 @@ function ThumbnailImage({
             return;
         }
 
-        if (typeof previewSourceURL === 'string') {
-            thumbnailDimensionsCache.set(previewSourceURL, {width, height});
+        if (typeof dimensionKey === 'string') {
+            thumbnailDimensionsCache.set(dimensionKey, {width, height});
         }
 
-        setMeasuredDimensions({url: previewSourceURL, width, height});
+        setMeasuredDimensions({key: dimensionKey, width, height});
     };
 
     const sizeStyles = shouldDynamicallyResize ? [thumbnailDimensionsStyles] : [styles.w100, styles.h100];

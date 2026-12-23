@@ -130,9 +130,8 @@ describe('Image recyclingKey', () => {
     });
 
     describe('BaseImage on web', () => {
-        it('ignores recyclingKey and keeps the key derived from the source', () => {
-            // Given the web image gets the same prop, because the renderer does not know the platform
-            // When it renders
+        it('keeps the given recyclingKey when provided so uploaded attachments share one view across URI swaps', () => {
+            // Given an uploaded attachment whose URI transitions from local blob to remote URL on web
             render(
                 <BaseImageWeb
                     source={{uri: REMOTE_URI}}
@@ -140,7 +139,15 @@ describe('Image recyclingKey', () => {
                 />,
             );
 
-            // Then web keeps its URI key, so this change stays native only
+            // Then web honors the attachment ID key so expo-image does not wipe the mounted image node
+            expect(lastExpoImageProps().recyclingKey).toBe(ATTACHMENT_ID);
+        });
+
+        it('falls back to the key derived from the source when recyclingKey is omitted', () => {
+            // Given a plain markdown image with no attachment recyclingKey
+            render(<BaseImageWeb source={{uri: REMOTE_URI}} />);
+
+            // Then web keeps deriving the key from the source URI
             expect(lastExpoImageProps().recyclingKey).toBe(REMOTE_URI);
         });
     });

@@ -10,6 +10,9 @@ import Onyx from 'react-native-onyx';
 
 import type {CacheAttachmentProps, GetCachedAttachmentProps, RemoveCachedAttachmentProps} from './types';
 
+// Tracks blob: URLs validated by fetch() in this document so same-session cache writes do not swap an already-loaded URL for a second object URL.
+const liveBlobURIsByAttachmentID = new Map<string, string>();
+
 /**
  * Build a stable, absolute Cache API key for an attachment.
  *
@@ -47,6 +50,9 @@ async function cacheAttachment({attachmentID, uri}: CacheAttachmentProps): Promi
 
         try {
             await CacheAPI.put(CONST.CACHE_API_KEYS.ATTACHMENTS, getAttachmentCacheKey(attachmentID), response);
+            if (uri.startsWith('blob:')) {
+                liveBlobURIsByAttachmentID.set(attachmentID, uri);
+            }
             await Onyx.set(`${ONYXKEYS.COLLECTION.ATTACHMENT}${attachmentID}`, {
                 attachmentID,
                 remoteSource: isLocalFile(uri) ? '' : uri,
@@ -67,6 +73,10 @@ async function getCachedAttachment({attachmentID, attachment, currentSource}: Ge
         return currentSource;
     }
 
+    if (currentSource.startsWith('blob:') && liveBlobURIsByAttachmentID.get(attachmentID) === currentSource) {
+        return currentSource;
+    }
+
     const cachedAttachment = await CacheAPI.get(CONST.CACHE_API_KEYS.ATTACHMENTS, getAttachmentCacheKey(attachmentID));
     const isUncached = !cachedAttachment;
     if (isUncached) {
@@ -83,6 +93,7 @@ async function getCachedAttachment({attachmentID, attachment, currentSource}: Ge
 }
 
 async function removeCachedAttachment({attachmentID}: RemoveCachedAttachmentProps) {
+    liveBlobURIsByAttachmentID.delete(attachmentID);
     try {
         await CacheAPI.remove(CONST.CACHE_API_KEYS.ATTACHMENTS, getAttachmentCacheKey(attachmentID));
         await Onyx.set(`${ONYXKEYS.COLLECTION.ATTACHMENT}${attachmentID}`, null);
@@ -92,6 +103,7 @@ async function removeCachedAttachment({attachmentID}: RemoveCachedAttachmentProp
 }
 
 async function clearCachedAttachments() {
+    liveBlobURIsByAttachmentID.clear();
     try {
         await CacheAPI.clear(CONST.CACHE_API_KEYS.ATTACHMENTS);
         await Onyx.setCollection(ONYXKEYS.COLLECTION.ATTACHMENT, {});
