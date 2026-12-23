@@ -14,14 +14,14 @@ type Auth = {
 };
 
 type AppleID = {
-    auth: Auth;
+    auth?: Partial<Auth>;
 };
 
 declare global {
     // eslint-disable-next-line @typescript-eslint/consistent-type-definitions
     interface Window {
-        AppleID: AppleID;
-        appleAuthScriptLoaded: boolean;
+        AppleID?: AppleID;
+        appleAuthScriptLoaded?: boolean;
     }
 }
 
