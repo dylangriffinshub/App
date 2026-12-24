@@ -21,8 +21,9 @@ import {createTransitionBarrier, writeWhenReady} from '@libs/API/writeWhenReady'
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import {rand64} from '@libs/NumberUtils';
 import {getIOUActionForReportID, getIOUActionForTransactionID, getOriginalMessage, isActionOfType, isAddCommentAction, isDeletedAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
-import {buildOptimisticIOUReportAction, getAncestors, getParsedComment, getReportOrDraftReport} from '@libs/ReportUtils';
+import {buildOptimisticIOUReportAction, getAncestors, getParsedComment, getReportOrDraftReport, hasReceiptError} from '@libs/ReportUtils';
 import {buildSearchQueryJSON, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {isScanning} from '@libs/TransactionUtils';
 import * as TransactionUtils from '@libs/TransactionUtils/getUpdatedTransaction';
 
 import updateSplitTransactionsFromSplitExpensesFlow from '@pages/iou/updateSplitTransactionsFromSplitExpensesFlow';
@@ -2282,6 +2283,160 @@ describe('startSplitBill', () => {
         expect(quickAction?.action).toBe(CONST.QUICK_ACTIONS.SPLIT_SCAN);
         expect(quickAction?.chatReportID).toBeDefined();
         expect(quickAction?.isFirstQuickAction).toBe(false);
+    });
+
+    it('stores a receipt error on the split transaction and stops scanning when starting a scan split in an existing chat fails', async () => {
+        // Given an existing DM chat and a paused network queue
+        const reportID = 'split_fail_existing_dm';
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+            reportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            participants: {
+                [RORY_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                [CARLOS_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+            },
+        });
+        const participants: IOUParticipant[] = [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}];
+        const participantsPolicyTags = await getParticipantsPolicyTags(participants);
+        mockFetch?.pause?.();
+
+        // When starting a scan split bill and the StartSplitBill request fails
+        startSplitBill({
+            isFirstSplitInBatch: true,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            participants,
+            currentUserLogin: RORY_EMAIL,
+            currentUserAccountID: RORY_ACCOUNT_ID,
+            comment: '',
+            currency: CONST.CURRENCY.USD,
+            existingSplitChatReportID: reportID,
+            receipt: {source: 'file://non-receipt.png', name: 'non-receipt.png', filename: 'non-receipt.png', state: CONST.IOU.RECEIPT_STATE.SCAN_READY},
+            category: undefined,
+            tag: undefined,
+            taxCode: '',
+            taxAmount: 0,
+            quickAction: undefined,
+            policyRecentlyUsedCurrencies: [],
+            policyRecentlyUsedTags: undefined,
+            participantsPolicyTags,
+            delegateAccountID: undefined,
+            formatPhoneNumber,
+        });
+        await waitForBatchedUpdates();
+        mockFetch?.fail?.();
+        await mockFetch?.resume?.();
+        await waitForBatchedUpdates();
+
+        // Then both the transaction and report action carry the same receipt error, receipt.state is not forged as SCAN_FAILED, and scanning UI stops
+        const splitTransaction = await getScanSplitTransaction();
+        const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
+        const iouAction = Object.values(reportActions ?? {}).find((action) => isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.IOU));
+        expect(hasReceiptError(splitTransaction)).toBe(true);
+        expect(splitTransaction?.errors).toEqual(iouAction?.errors);
+        expect(splitTransaction?.errors).toEqual(
+            expect.objectContaining({
+                [Object.keys(splitTransaction?.errors ?? {}).at(0) ?? '']: expect.objectContaining({
+                    error: CONST.IOU.RECEIPT_ERROR,
+                    action: CONST.IOU.ACTION_PARAMS.START_SPLIT_BILL,
+                    filename: 'non-receipt.png',
+                }),
+            }),
+        );
+        expect(splitTransaction?.receipt?.state).toBe(CONST.IOU.RECEIPT_STATE.SCAN_READY);
+        expect(isScanning(splitTransaction)).toBe(false);
+    });
+
+    it('stores a receipt error on the split transaction and stops scanning when starting a scan split in a new group chat fails', async () => {
+        // Given a new group chat participant and a paused network queue
+        const participants: IOUParticipant[] = [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}];
+        const participantsPolicyTags = await getParticipantsPolicyTags(participants);
+        const optimisticSplitChatReportID = 'split_fail_new_group_chat';
+        mockFetch?.pause?.();
+
+        // When starting a scan split bill without an existing chat and the request fails
+        startSplitBill({
+            isFirstSplitInBatch: true,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            participants,
+            currentUserLogin: RORY_EMAIL,
+            currentUserAccountID: RORY_ACCOUNT_ID,
+            comment: '',
+            currency: CONST.CURRENCY.USD,
+            optimisticSplitChatReportID,
+            receipt: {source: 'file://non-receipt.png', name: 'non-receipt.png', filename: 'non-receipt.png', state: CONST.IOU.RECEIPT_STATE.SCAN_READY},
+            category: undefined,
+            tag: undefined,
+            taxCode: '',
+            taxAmount: 0,
+            quickAction: undefined,
+            policyRecentlyUsedCurrencies: [],
+            policyRecentlyUsedTags: undefined,
+            participantsPolicyTags,
+            delegateAccountID: undefined,
+            formatPhoneNumber,
+        });
+        await waitForBatchedUpdates();
+        mockFetch?.fail?.();
+        await mockFetch?.resume?.();
+        await waitForBatchedUpdates();
+
+        // Then both the transaction and the IOU action share the receipt error and scanning stops
+        const splitTransaction = await getScanSplitTransaction();
+        const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${optimisticSplitChatReportID}`);
+        const iouAction = Object.values(reportActions ?? {}).find((action) => isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.IOU));
+        expect(hasReceiptError(splitTransaction)).toBe(true);
+        expect(splitTransaction?.errors).toEqual(iouAction?.errors);
+        expect(splitTransaction?.receipt?.state).toBe(CONST.IOU.RECEIPT_STATE.SCAN_READY);
+        expect(isScanning(splitTransaction)).toBe(false);
+    });
+
+    it('keeps the generic create failure message for a manual split without a receipt when starting the split fails', async () => {
+        // Given an existing DM chat and a manual split without a receipt
+        const reportID = 'split_fail_manual_dm';
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+            reportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            participants: {
+                [RORY_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                [CARLOS_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+            },
+        });
+        const participants: IOUParticipant[] = [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}];
+        const participantsPolicyTags = await getParticipantsPolicyTags(participants);
+        mockFetch?.pause?.();
+
+        // When starting a manual split bill and the request fails
+        startSplitBill({
+            isFirstSplitInBatch: true,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            participants,
+            currentUserLogin: RORY_EMAIL,
+            currentUserAccountID: RORY_ACCOUNT_ID,
+            comment: '',
+            currency: CONST.CURRENCY.USD,
+            existingSplitChatReportID: reportID,
+            receipt: {},
+            category: undefined,
+            tag: undefined,
+            taxCode: '',
+            taxAmount: 0,
+            quickAction: undefined,
+            policyRecentlyUsedCurrencies: [],
+            policyRecentlyUsedTags: undefined,
+            participantsPolicyTags,
+            delegateAccountID: undefined,
+            formatPhoneNumber,
+        });
+        await waitForBatchedUpdates();
+        mockFetch?.fail?.();
+        await mockFetch?.resume?.();
+        await waitForBatchedUpdates();
+
+        // Then no receipt error is recorded and the generic create failure message is preserved
+        const splitTransaction = await getScanSplitTransaction();
+        expect(hasReceiptError(splitTransaction)).toBe(false);
+        expect(splitTransaction?.errors).toBeTruthy();
+        expect(Object.values(splitTransaction?.errors ?? {})).toContain(translateLocal('iou.error.genericCreateFailureMessage'));
     });
 });
 

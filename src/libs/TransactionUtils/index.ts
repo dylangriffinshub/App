@@ -79,6 +79,7 @@ import getSelectedRouteKey from './getSelectedRouteKey';
 import getTagArrayFromName from './getTagArrayFromName';
 import {getClearedPendingFields, getDistanceMerchantForTransaction, getUpdatedTransaction} from './getUpdatedTransaction';
 import hasCreateFailed from './hasCreateFailed';
+import hasReceiptError from './hasReceiptError';
 import isCategoryBeingAnalyzed from './isCategoryBeingAnalyzed';
 import {
     calculateTaxAmount,
@@ -1029,6 +1030,11 @@ function isScanning(transaction: OnyxEntry<Transaction>): boolean {
 
     // SmartScan can continue in the background, but a manual amount edit should stop the scanning UI state.
     if (hasValidModifiedAmount(transaction)) {
+        return false;
+    }
+
+    // A failed receipt upload never reached SmartScan on the server, so stop showing the scanning UI state.
+    if (hasReceiptError(transaction)) {
         return false;
     }
 

@@ -1916,6 +1916,45 @@ describe('TransactionUtils', () => {
 
             expect(TransactionUtils.isScanning(transaction)).toBe(false);
         });
+
+        it('returns false when a scan-eligible transaction has a receipt upload error', () => {
+            const transaction = generateTransaction({
+                merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
+                amount: 0,
+                modifiedAmount: '',
+                receipt: {
+                    source: 'file://non-receipt.png',
+                    state: CONST.IOU.RECEIPT_STATE.SCAN_READY,
+                },
+                errors: {
+                    error1: {
+                        error: CONST.IOU.RECEIPT_ERROR,
+                        source: 'file://non-receipt.png',
+                        filename: 'non-receipt.png',
+                        action: CONST.IOU.ACTION_PARAMS.START_SPLIT_BILL,
+                    },
+                },
+            });
+
+            expect(TransactionUtils.isScanning(transaction)).toBe(false);
+        });
+
+        it('remains true when a scan-eligible transaction only has a non-receipt error', () => {
+            const transaction = generateTransaction({
+                merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
+                amount: 0,
+                modifiedAmount: '',
+                receipt: {
+                    source: 'file://receipt.png',
+                    state: CONST.IOU.RECEIPT_STATE.SCAN_READY,
+                },
+                errors: {
+                    error1: 'Something went wrong',
+                },
+            });
+
+            expect(TransactionUtils.isScanning(transaction)).toBe(true);
+        });
     });
 
     describe('getTransactionType', () => {

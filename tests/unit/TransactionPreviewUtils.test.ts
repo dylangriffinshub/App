@@ -143,6 +143,88 @@ describe('TransactionPreviewUtils', () => {
             expect(result.RBRMessage.translationPath).toContain('iou.error.receiptFailureMessageShort');
         });
 
+        it('shows receipt error and exits scanning layout for a failed scan split without an iouReport', () => {
+            const failedSplitTransaction: Transaction = {
+                ...basicProps.transaction,
+                reportID: CONST.REPORT.SPLIT_REPORT_ID,
+                amount: 0,
+                modifiedAmount: '',
+                merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                receipt: {
+                    source: 'file://non-receipt.png',
+                    filename: 'non-receipt.png',
+                    state: CONST.IOU.RECEIPT_STATE.SCAN_READY,
+                },
+                errors: {
+                    error1: {
+                        error: CONST.IOU.RECEIPT_ERROR,
+                        source: 'file://non-receipt.png',
+                        filename: 'non-receipt.png',
+                        action: CONST.IOU.ACTION_PARAMS.START_SPLIT_BILL,
+                    },
+                },
+            };
+
+            const conditionals = createTransactionPreviewConditionals({
+                ...basicProps,
+                iouReport: undefined,
+                isBillSplit: true,
+                transaction: failedSplitTransaction,
+                transactionDetails: {amount: 0, currency: CONST.CURRENCY.USD, merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT, comment: ''},
+            });
+            const result = getTransactionPreviewTextAndTranslationPaths({
+                ...basicProps,
+                iouReport: undefined,
+                isBillSplit: true,
+                transaction: failedSplitTransaction,
+                transactionDetails: {amount: 0, currency: CONST.CURRENCY.USD, merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT, comment: ''},
+                originalTransaction: undefined,
+                shouldShowRBR: conditionals.shouldShowRBR,
+            });
+
+            expect(conditionals.shouldShowRBR).toBe(true);
+            expect(result.RBRMessage.translationPath).toBe('iou.error.receiptFailureMessageShort');
+            expect(result.previewTypeText.translationPath).toBe('iou.split');
+            expect(result.displayAmountText).toEqual({text: ''});
+        });
+
+        it('keeps the manually entered amount when a scan split with an OPEN receipt has a receipt error', () => {
+            const failedManualScanSplit: Transaction = {
+                ...basicProps.transaction,
+                reportID: CONST.REPORT.SPLIT_REPORT_ID,
+                amount: 2500,
+                merchant: 'Coffee Shop',
+                iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                receipt: {
+                    source: 'file://receipt.png',
+                    filename: 'receipt.png',
+                    state: CONST.IOU.RECEIPT_STATE.OPEN,
+                },
+                errors: {
+                    error1: {
+                        error: CONST.IOU.RECEIPT_ERROR,
+                        source: 'file://receipt.png',
+                        filename: 'receipt.png',
+                        action: CONST.IOU.ACTION_PARAMS.START_SPLIT_BILL,
+                    },
+                },
+            };
+
+            const result = getTransactionPreviewTextAndTranslationPaths({
+                ...basicProps,
+                iouReport: undefined,
+                isBillSplit: true,
+                transaction: failedManualScanSplit,
+                transactionDetails: {amount: 2500, currency: CONST.CURRENCY.USD, merchant: 'Coffee Shop', comment: ''},
+                originalTransaction: undefined,
+                shouldShowRBR: true,
+            });
+
+            expect(result.RBRMessage.translationPath).toBe('iou.error.receiptFailureMessageShort');
+            expect(result.displayAmountText).toEqual({text: '$25.00'});
+        });
+
         it('should handle missing iouReport and transaction correctly', () => {
             const functionArgs = {...basicProps, iouReport: undefined, transaction: undefined, originalTransaction: undefined};
             const result = getTransactionPreviewTextAndTranslationPaths(functionArgs);

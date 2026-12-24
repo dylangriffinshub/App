@@ -42,6 +42,7 @@ import {
     hasPendingRTERViolation,
     hasViolation,
     hasWarningTypeViolation,
+    hasValidModifiedAmount,
     isAmountMissing,
     isCreatedMissing,
     isDistanceRequest,
@@ -50,6 +51,7 @@ import {
     isMerchantMissing,
     isOnHold,
     isPending,
+    isReceiptBeingScanned,
     isScanning,
     shouldShowViolation,
 } from './TransactionUtils';
@@ -319,7 +321,10 @@ function getTransactionPreviewTextAndTranslationPaths({
     let displayAmountText: TranslationPathOrText = isTransactionScanning ? {translationPath: 'iou.receiptStatusTitle'} : {text: convertToDisplayString(amount, requestCurrency)};
     if (isFetchingWaypoints && !hasLocallyKnownDistance(transaction)) {
         displayAmountText = {translationPath: 'iou.fieldPending'};
-    } else if (isFailedScanAmountPlaceholder(transaction, isMoneyRequestSettled)) {
+    } else if (
+        isFailedScanAmountPlaceholder(transaction, isMoneyRequestSettled) ||
+        (hasReceiptError(transaction) && isReceiptBeingScanned(transaction) && !hasValidModifiedAmount(transaction) && !amount)
+    ) {
         displayAmountText = {text: ''};
     }
 

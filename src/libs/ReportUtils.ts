@@ -87,7 +87,6 @@ import lodashEscape from 'lodash/escape';
 import lodashIntersection from 'lodash/intersection';
 import isEmpty from 'lodash/isEmpty';
 import isNumber from 'lodash/isNumber';
-import mapValues from 'lodash/mapValues';
 import lodashMaxBy from 'lodash/maxBy';
 import Onyx from 'react-native-onyx';
 
@@ -112,7 +111,7 @@ import {getCategoryGLCode} from './CategoryUtils';
 import {convertToDisplayStringEnLocale} from './CurrencyUtils';
 import DateUtils from './DateUtils';
 import {getEnvironmentURL} from './Environment/Environment';
-import {getMicroSecondOnyxErrorWithTranslationKey, isReceiptError} from './ErrorUtils';
+import {getMicroSecondOnyxErrorWithTranslationKey} from './ErrorUtils';
 import {isSharedProductHost} from './ExperienceCookie';
 import getAttachmentDetails from './fileDownload/getAttachmentDetails';
 import getBankAccountLastFourDigits from './getBankAccountLastFourDigits';
@@ -343,6 +342,7 @@ import {
     isUnreportedTransactionOwnedByCurrentUser,
 } from './TransactionUtils';
 import hasCreateFailed from './TransactionUtils/hasCreateFailed';
+import hasReceiptError from './TransactionUtils/hasReceiptError';
 import translatePronounsKey from './translatePronounsKey';
 import {canApproveAnyBooking} from './TravelApprovalUtils';
 import {getPathFromURL, isURLOnOrigin} from './Url';
@@ -11963,18 +11963,6 @@ function hasWarningTypeViolations(
     return transactions.some((transaction) =>
         hasWarningTypeViolation(transaction, transactionViolations, currentUserEmailParam ?? '', currentUserAccountIDParam, report, reportOwnerLogin, policy, shouldShowInReview),
     );
-}
-
-/**
- * Checks to see if a transaction contains receipt error
- */
-function hasReceiptError(transaction: OnyxInputOrEntry<Transaction>): boolean {
-    const errors = {
-        ...(transaction?.errorFields?.route ?? transaction?.errorFields?.waypoints ?? transaction?.errors),
-    };
-    const errorEntries = Object.entries(errors ?? {});
-    const errorMessages = mapValues(Object.fromEntries(errorEntries), (error) => error);
-    return Object.values(errorMessages).some((error) => isReceiptError(error));
 }
 
 /**
