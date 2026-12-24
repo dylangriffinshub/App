@@ -12,6 +12,7 @@ import {onSuccess as onRequestSuccess, onSustainedFailureChange, reset as resetF
 import Log from './Log';
 
 let hasRadio = true;
+let hasLostRadio = false;
 let sustainedFailuresActive = false;
 let shouldForceOffline = false;
 let failAllRequests = false;
@@ -28,9 +29,15 @@ let networkTimeSkew = 0;
 let pendingReachabilityRecovery = false;
 let configuredReachabilityUrl: string | undefined;
 
+type ReachabilityConfirmedDetails = {
+    didLoseRadio: boolean;
+};
+
+type ReachabilityConfirmedCallback = (details: ReachabilityConfirmedDetails) => void;
+
 // Subscriber sets
 const listeners = new Set<() => void>();
-const reconnectListeners = new Set<() => void>();
+const reconnectListeners = new Set<ReachabilityConfirmedCallback>();
 
 // Wire FailureTracker to NetworkState so sustained failures trigger offline state and a
 // successful request clears INTERNET_UNREACHABLE and has NetInfo re-check NO_RADIO. Without the
@@ -91,7 +98,7 @@ function subscribe(cb: () => void): () => void {
  * Subscribe to internet-confirmed-reachable events.
  * Returns an unsubscribe function.
  */
-function onReachabilityConfirmed(cb: () => void): () => void {
+function onReachabilityConfirmed(cb: ReachabilityConfirmedCallback): () => void {
     reconnectListeners.add(cb);
     return () => {
         reconnectListeners.delete(cb);
@@ -105,8 +112,10 @@ function notifyListeners() {
 }
 
 function notifyReconnectListeners() {
+    const didLoseRadio = hasLostRadio;
+    hasLostRadio = false;
     for (const cb of reconnectListeners) {
-        cb();
+        cb({didLoseRadio});
     }
 }
 
@@ -131,6 +140,7 @@ function setHasRadio(connected: boolean) {
     hasRadio = connected;
 
     if (hadRadio && !hasRadio) {
+        hasLostRadio = true;
         Log.info('[NetworkState] Hard stop: NO_RADIO — OS reports no network interface');
         updateState();
     } else if (!hadRadio && hasRadio) {

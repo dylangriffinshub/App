@@ -490,6 +490,21 @@ function reconnect() {
     socket.connect();
 }
 
+/**
+ * Reconnects the native Pusher socket when network reachability is restored.
+ * The native Java SDK has no OS connectivity listener, defaults to finite retries,
+ * and can hold a half-open socket after a radio drop.
+ */
+function recoverConnection(didLoseRadio: boolean) {
+    if (!socket || shouldForceOffline) {
+        return;
+    }
+    if (!didLoseRadio && socket.connectionState === CONST.PUSHER.STATE.CONNECTED) {
+        return;
+    }
+    reconnect();
+}
+
 function getPusherSocketID(): string | undefined {
     return pusherSocketID;
 }
@@ -517,6 +532,7 @@ const MobilePusher: PusherModule = {
     sendEvent,
     disconnect,
     reconnect,
+    recoverConnection,
     registerSocketEventCallback,
     claimOutageSync,
     TYPE,

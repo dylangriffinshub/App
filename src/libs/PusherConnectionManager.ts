@@ -6,9 +6,17 @@ import type {EventCallbackError, SocketEventName, States} from './Pusher/types';
 
 import {authenticatePusher} from './actions/Session';
 import Log from './Log';
+import {onReachabilityConfirmed} from './NetworkState';
 import Pusher from './Pusher';
 
+let unsubscribeReachability: (() => void) | undefined;
+
 function init() {
+    unsubscribeReachability?.();
+    unsubscribeReachability = onReachabilityConfirmed(({didLoseRadio}) => {
+        Pusher.recoverConnection?.(didLoseRadio);
+    });
+
     /**
      * When authTokens expire they will automatically be refreshed.
      * The authorizer helps make sure that we are always passing the

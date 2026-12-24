@@ -128,6 +128,7 @@ type PusherModule = {
     sendEvent: <EventName extends PusherEventName>(channelName: string, eventName: EventName, payload: EventData<EventName>) => void;
     disconnect: () => void;
     reconnect: () => void;
+    recoverConnection?: (didLoseRadio: boolean) => void;
     registerSocketEventCallback: (cb: SocketEventCallback) => void;
     claimOutageSync: () => boolean;
     registerCustomAuthorizer?: (authorizer: ChannelAuthorizerGenerator) => void;
