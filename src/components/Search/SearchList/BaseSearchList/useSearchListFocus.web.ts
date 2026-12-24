@@ -81,7 +81,16 @@ function useSearchListFocus({data, resultsHash, onSelectRow, ref, scrollToIndex,
         setFocusedIndex(-1);
     }
 
+    // In table edit mode rows are forms rather than navigable buttons; clear any retained cursor so it neither highlights during editing nor returns on exit.
+    if (isTableEditActive && focusedIndex !== -1) {
+        setFocusedIndex(-1);
+    }
+
     const handleFocusByIndex = (index: number, event: NativeSyntheticEvent<ExtendedTargetedEvent>) => {
+        // In table edit mode rows are forms rather than navigable buttons, so focus events from a row or its editors must not move the list cursor.
+        if (isTableEditActive) {
+            return;
+        }
         // The focus-return restore shouldn't move the keyboard cursor here, or the row gets highlighted and scrolled into view on back nav. The .focus() still restores DOM focus for screen readers.
         if (isFocusRestoreInProgress()) {
             return;
