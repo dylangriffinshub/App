@@ -8,7 +8,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 
 import type {SharedValue} from 'react-native-reanimated';
 
-import {useEffect} from 'react';
+import {useLayoutEffect} from 'react';
 import {withTiming} from 'react-native-reanimated';
 
 type SearchHeaderRevealProps = {
@@ -30,8 +30,9 @@ function SearchHeaderReveal({topBarOffset, scrollOffset, isPreviousListShown, an
     const isCoveredByPreviousResults = useIsCoveredByPreviousSearchResults();
 
     // The previous list keeps sending scroll events from a fling while it covers these results, and these results open
-    // at their top without a scroll event, so the header comes back only once they are on screen.
-    useEffect(() => {
+    // at their top without a scroll event, so the header comes back only once they are on screen. Sync the flag in
+    // useLayoutEffect so outgoing fling events cannot slip past the guard between commit and passive effects.
+    useLayoutEffect(() => {
         if (isCoveredByPreviousResults) {
             isPreviousListShown.set(true);
             return () => isPreviousListShown.set(false);

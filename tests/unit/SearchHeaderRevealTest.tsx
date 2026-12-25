@@ -6,7 +6,7 @@ import SearchHeaderReveal from '@pages/Search/SearchPageNarrow/SearchHeaderRevea
 
 import type {SharedValue} from 'react-native-reanimated';
 
-import React from 'react';
+import React, {useLayoutEffect} from 'react';
 import {makeMutable} from 'react-native-reanimated';
 
 const HEADER_DEFAULT_OFFSET = 0;
@@ -26,7 +26,17 @@ function Results({hash}: {hash: number}) {
 const isPreviousListShown = makeMutable(false);
 const scrollOffset = makeMutable(0);
 
-function Page({hash, topBarOffset, shouldWaitForResults = true}: {hash: number; topBarOffset: SharedValue<number>; shouldWaitForResults?: boolean}) {
+function Page({
+    hash,
+    topBarOffset,
+    shouldWaitForResults = true,
+    onLayoutCommit,
+}: {
+    hash: number;
+    topBarOffset: SharedValue<number>;
+    shouldWaitForResults?: boolean;
+    onLayoutCommit?: (shown: boolean, hash: number) => void;
+}) {
     return (
         <SearchResultsSwap
             hash={hash}
@@ -38,12 +48,23 @@ function Page({hash, topBarOffset, shouldWaitForResults = true}: {hash: number; 
                 isPreviousListShown={isPreviousListShown}
                 animationDuration={300}
             />
+            <LayoutProbe
+                hash={hash}
+                onLayoutCommit={onLayoutCommit}
+            />
             <Results
                 key={hash}
                 hash={hash}
             />
         </SearchResultsSwap>
     );
+}
+
+function LayoutProbe({hash, onLayoutCommit}: {hash: number; onLayoutCommit?: (shown: boolean, hash: number) => void}) {
+    useLayoutEffect(() => {
+        onLayoutCommit?.(isPreviousListShown.get(), hash);
+    }, [hash, onLayoutCommit]);
+    return null;
 }
 
 function layOut(hash: number) {
@@ -146,5 +167,31 @@ describe('SearchHeaderReveal', () => {
         // Then the header stays where the still scrolled first list left it, and scrolling that list counts again
         expect(topBarOffset.get()).toBe(HEADER_HIDDEN_OFFSET);
         expect(isPreviousListShown.get()).toBe(false);
+    });
+
+    it('marks the previous list as shown synchronously during layout commit before passive effects run', () => {
+        const snapshots: Array<{hash: number; isPreviousListShown: boolean}> = [];
+        const onLayoutCommit = (shown: boolean, hash: number) => {
+            snapshots.push({hash, isPreviousListShown: shown});
+        };
+        const topBarOffset = makeMutable(HEADER_DEFAULT_OFFSET);
+        const {rerender} = render(
+            <Page
+                hash={1}
+                topBarOffset={topBarOffset}
+                onLayoutCommit={onLayoutCommit}
+            />,
+        );
+        layOut(1);
+
+        rerender(
+            <Page
+                hash={2}
+                topBarOffset={topBarOffset}
+                onLayoutCommit={onLayoutCommit}
+            />,
+        );
+
+        expect(snapshots.at(-1)).toEqual({hash: 2, isPreviousListShown: true});
     });
 });

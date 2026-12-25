@@ -64,6 +64,9 @@ function ScrollOffsetContextProvider({children}: ScrollOffsetContextProviderProp
     const [priorityMode] = useOnyx(ONYXKEYS.NVP_PRIORITY_MODE);
     const [inboxTab] = useOnyx(ONYXKEYS.NVP_INBOX_TAB);
     const scrollOffsetsRef = useRef<Record<string, number>>({});
+    // Tracks the active Search_Root key (undefined before first state change, null when outside Search/report RHP)
+    // so late async scroll callbacks from an outgoing Search list cannot resurrect a cleared offset.
+    const activeSearchKeyRef = useRef<string | null | undefined>(undefined);
     const previousPriorityMode = usePrevious(priorityMode);
     const previousInboxTab = usePrevious(inboxTab);
 
@@ -83,7 +86,11 @@ function ScrollOffsetContextProvider({children}: ScrollOffsetContextProviderProp
     }, [priorityMode, previousPriorityMode, inboxTab, previousInboxTab]);
 
     const saveScrollOffset: ScrollOffsetContextValue['saveScrollOffset'] = (route, scrollOffset) => {
-        scrollOffsetsRef.current[getKey(route)] = scrollOffset;
+        const key = getKey(route);
+        if (route.name === SCREENS.SEARCH.ROOT && activeSearchKeyRef.current !== undefined && key !== activeSearchKeyRef.current) {
+            return;
+        }
+        scrollOffsetsRef.current[key] = scrollOffset;
     };
 
     const getScrollOffset: ScrollOffsetContextValue['getScrollOffset'] = (route) => {
@@ -118,9 +125,13 @@ function ScrollOffsetContextProvider({children}: ScrollOffsetContextProviderProp
 
         if (isSearchScreen || isSearchMoneyRequestReport) {
             const currentKey = focusedRoute ? getKey(focusedRoute) : null;
+            if (isSearchScreen) {
+                activeSearchKeyRef.current = currentKey;
+            }
             cleanScrollOffsets(scrollOffsetKeys, (key) => key.startsWith(SCREENS.SEARCH.ROOT) && key !== currentKey && !isSearchMoneyRequestReport);
             return;
         }
+        activeSearchKeyRef.current = null;
         cleanScrollOffsets(scrollOffsetKeys, (key) => !existingScreenKeys.has(key));
     };
 
