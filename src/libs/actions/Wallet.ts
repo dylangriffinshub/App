@@ -136,8 +136,13 @@ function verifyIdentity(parameters: VerifyIdentityParams) {
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.RAM_ONLY_WALLET_ONFIDO,
             value: {
+                // Clear the consumed token and consent flag so neither VerifyIdentity nor OnfidoStep can relaunch the SDK
+                // before the next step renders (for example, while EnablePayments waits for its redirect effect).
                 isLoading: false,
                 errors: null,
+                sdkToken: null,
+                applicantID: null,
+                hasAcceptedPrivacyPolicy: false,
             },
         },
     ];
