@@ -8,13 +8,15 @@ import WorkspaceEmptyStateSection from '@components/WorkspaceEmptyStateSection';
 import useNetwork from '@hooks/useNetwork';
 
 import {fetchPerDiemRates} from '@libs/actions/Policy/PerDiem';
+import {getSelectedWorkspacePolicyID} from '@libs/IOUUtils';
 
 import DynamicIOURequestStepDestination from '@pages/iou/request/step/DynamicIOURequestStepDestination';
 
 import CONST from '@src/CONST';
+import type {IOUAction} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import type {Report, Transaction} from '@src/types/onyx';
+import type {Policy, Report, Transaction} from '@src/types/onyx';
 
 import type {ComponentProps} from 'react';
 
@@ -62,13 +64,13 @@ const transaction = createMock<Transaction>({
     comment: {customUnit: {customUnitID: CONST.CUSTOM_UNITS.FAKE_P2P_ID, customUnitPolicyID: 'workspace-1'}},
 });
 
-function renderDestination(reportPolicyID?: string, draft = transaction) {
+function renderDestination(reportPolicyID?: string, draft = transaction, action: IOUAction = CONST.IOU.ACTION.CREATE) {
     return render(
         <DynamicIOURequestStepDestination
             {...createMock<DestinationProps>({
                 route: {
                     name: SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION_EDIT,
-                    params: {transactionID: '1', action: CONST.IOU.ACTION.CREATE, iouType: CONST.IOU.TYPE.TRACK, reportID: 'self-dm'},
+                    params: {transactionID: '1', action, iouType: CONST.IOU.TYPE.TRACK, reportID: 'self-dm'},
                 },
                 transaction: draft,
                 report: reportPolicyID ? {reportID: 'self-dm', policyID: reportPolicyID} : undefined,
@@ -83,6 +85,7 @@ describe('Per diem workspace reconnect', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         jest.mocked(useNetwork).mockReturnValue({isOffline: false});
+        jest.mocked(getSelectedWorkspacePolicyID).mockReturnValue(undefined);
         await act(async () => Onyx.clear());
     });
 
@@ -188,5 +191,115 @@ describe('Per diem workspace reconnect', () => {
         expect(!!screen.UNSAFE_queryByType(FullPageOfflineBlockingView)).toBe(isOffline);
         expect(!!screen.UNSAFE_queryByType(WorkspaceEmptyStateSection)).toBe(!isOffline);
         expect(fetchPerDiemRates).not.toHaveBeenCalled();
+    });
+
+    describe('unreported per diem draft', () => {
+        const perDiemRates = {
+            paris: {customUnitRateID: 'paris', name: 'Paris', rate: 100, currency: 'EUR'},
+        };
+
+        const perDiemWorkspaceA = createMock<Policy>({
+            id: 'workspace-a',
+            arePerDiemRatesEnabled: true,
+            customUnits: {
+                unitA: {
+                    customUnitID: 'unitA',
+                    name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                    rates: perDiemRates,
+                },
+            },
+        });
+
+        const nonPerDiemWorkspaceB = createMock<Policy>({
+            id: 'workspace-b',
+            arePerDiemRatesEnabled: false,
+            customUnits: {},
+        });
+
+        const unreportedDraft = createMock<Transaction>({
+            transactionID: '1',
+            reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+            iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
+            comment: {customUnit: {customUnitID: 'unitA'}},
+        });
+
+        it('resolves the per diem workspace from customUnitID when route report belongs to a workspace without per diem', async () => {
+            // Given Workspace A has per diem rates and Workspace B does not, and Report > None left the draft unreported
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}workspace-a`, perDiemWorkspaceA);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}workspace-b`, nonPerDiemWorkspaceB);
+            });
+
+            // When Destination mounts while the route report still points to Workspace B
+            renderDestination('workspace-b', unreportedDraft);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it loads Workspace A's DestinationPicker instead of fetching Workspace B forever
+            expect(screen.UNSAFE_queryByType(DestinationPicker)?.props.policyID).toBe('workspace-a');
+            expect(fetchPerDiemRates).not.toHaveBeenCalledWith('workspace-b');
+            expect(screen.getByTestId('DynamicIOURequestStepDestination').props.shouldShowNotFoundPage).toBe(false);
+        });
+
+        it('falls back to customUnitPolicyID when the unreported draft has not hydrated the custom unit yet', async () => {
+            // Given Workspace B has no per diem rates and the unreported draft only carries customUnitPolicyID
+            const fallbackUnreportedDraft = createMock<Transaction>({
+                ...transaction,
+                reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+            });
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}workspace-1`, {id: 'workspace-1'});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}workspace-b`, nonPerDiemWorkspaceB);
+            });
+
+            // When Destination mounts while the route report still points to Workspace B
+            renderDestination('workspace-b', fallbackUnreportedDraft);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it requests workspace-1's rates instead of Workspace B's
+            expect(fetchPerDiemRates).toHaveBeenCalledWith('workspace-1');
+            expect(fetchPerDiemRates).not.toHaveBeenCalledWith('workspace-b');
+        });
+
+        it('keeps getSelectedWorkspacePolicyID precedence over the custom unit on an unreported draft', async () => {
+            // Given the user explicitly selected Workspace C in the "To" field
+            jest.mocked(getSelectedWorkspacePolicyID).mockReturnValue('workspace-c');
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}workspace-a`, perDiemWorkspaceA);
+                await Onyx.set(
+                    `${ONYXKEYS.COLLECTION.POLICY}workspace-c`,
+                    createMock<Policy>({
+                        id: 'workspace-c',
+                        arePerDiemRatesEnabled: true,
+                        customUnits: {
+                            unitC: {
+                                customUnitID: 'unitC',
+                                name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                                rates: perDiemRates,
+                            },
+                        },
+                    }),
+                );
+            });
+
+            // When Destination mounts for the unreported draft
+            renderDestination('workspace-b', unreportedDraft);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the explicitly selected workspace wins
+            expect(screen.UNSAFE_queryByType(DestinationPicker)?.props.policyID).toBe('workspace-c');
+        });
+
+        it('resolves the per diem workspace from customUnitID when editing an unreported per diem expense', async () => {
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}workspace-a`, perDiemWorkspaceA);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}workspace-b`, nonPerDiemWorkspaceB);
+            });
+
+            renderDestination('workspace-b', unreportedDraft, CONST.IOU.ACTION.EDIT);
+            await waitForBatchedUpdatesWithAct();
+
+            expect(screen.UNSAFE_queryByType(DestinationPicker)?.props.policyID).toBe('workspace-a');
+            expect(fetchPerDiemRates).not.toHaveBeenCalledWith('workspace-b');
+        });
     });
 });
