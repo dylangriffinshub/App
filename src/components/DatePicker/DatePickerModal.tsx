@@ -52,7 +52,7 @@ function DatePickerModal({
     anchorPosition,
     anchorAlignment = DEFAULT_ANCHOR_ORIGIN,
     onSelected,
-    shouldCloseWhenBrowserNavigationChanged = false,
+    shouldCloseWhenBrowserNavigationChanged,
     shouldPositionFromTop = false,
     forwardedFSClass,
     shouldEnableMonthYearBackdropInNarrowPane = false,
