@@ -285,7 +285,7 @@ function ComposerWithSuggestions({
 
     const [selection, setSelection] = useState<TextSelection>(() => currentEditMessageSelection ?? {start: initialText.length, end: initialText.length});
 
-    const {measureParentContainerAndReportCursor, onSaveScrollAndHideSuggestionMenu, resetScrollPosition, raiseIsScrollLayoutTriggered} = useComposerSuggestions({
+    const {measureParentContainerAndReportCursor, onSaveScrollAndHideSuggestionMenu, resetScrollPosition, raiseIsScrollLayoutTriggered, updateInputSize} = useComposerSuggestions({
         composerRef,
         selection,
         measureParentContainer,
@@ -977,6 +977,7 @@ function ComposerWithSuggestions({
         // safe area insets are applied after a rotation. Tracking its size lets the menu measure it again once it settles.
         const {width, height} = event.nativeEvent.layout;
         setComposerSize({width, height});
+        updateInputSize({width, height});
         onLayout?.(event);
     };
 

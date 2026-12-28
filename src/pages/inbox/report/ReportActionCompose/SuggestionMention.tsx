@@ -587,7 +587,9 @@ function SuggestionMention({
 
     useEffect(() => {
         debouncedCalculateMentionSuggestion(value, selection.start, selection.end);
-    }, [value, selection.start, selection.end, debouncedCalculateMentionSuggestion]);
+        // isComposerFocused must be listed explicitly because React Compiler memoizes the wrapper returned by useDebounce,
+        // so refocusing after a rotation blur with unchanged value/selection would not otherwise re-run this effect.
+    }, [value, selection.start, selection.end, isComposerFocused, debouncedCalculateMentionSuggestion]);
 
     useEffect(() => {
         debouncedSearchInServer(suggestionValues.prefixType, serverSearchPrefix, foundSuggestionsCountForServerSearch);

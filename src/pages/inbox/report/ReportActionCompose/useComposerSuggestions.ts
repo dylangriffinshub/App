@@ -105,6 +105,23 @@ function useComposerSuggestions({composerRef, selection, measureParentContainer,
         suggestionsRef.current?.updateShouldShowSuggestionMenuToFalse(false);
     };
 
+    const recordInputSize = (inputSize: Dimensions | undefined) => {
+        if (!inputSize) {
+            return;
+        }
+        const previousInputSize = inputSizeRef.current;
+        inputSizeRef.current = inputSize;
+        if (previousInputSize && (inputSize.width !== previousInputSize.width || inputSize.height !== previousInputSize.height)) {
+            raiseIsScrollLayoutTriggered();
+        }
+    };
+
+    const updateInputSize = (inputSize: Dimensions) => {
+        // Seed and refresh the baseline on layout so the first rotation scroll is suppressed, a resize without scrolling
+        // does not leave a stale size that swallows a later manual scroll, and inset-driven resizes protect follow-up scrolls.
+        recordInputSize(inputSize);
+    };
+
     const onSaveScrollAndHideSuggestionMenu = (event: TextInputScrollEvent) => {
         // The offset is recorded even for a layout-triggered scroll, so the menu stays anchored to the real caret position.
         mobileInputScrollPosition.current = event?.nativeEvent?.contentOffset?.y ?? 0;
@@ -112,12 +129,7 @@ function useComposerSuggestions({composerRef, selection, measureParentContainer,
         // When the input is resized (e.g. its max lines change on rotation), the native input scrolls on its own to keep the caret
         // visible. That scroll isn't the user's, so it must not hide the menu. The size arrives with the scroll event itself,
         // because a rotation's scroll can reach JS before the re-render that applies the new max lines.
-        const inputSize = getInputSize(event);
-        const previousInputSize = inputSizeRef.current;
-        inputSizeRef.current = inputSize;
-        if (inputSize && previousInputSize && (inputSize.width !== previousInputSize.width || inputSize.height !== previousInputSize.height)) {
-            raiseIsScrollLayoutTriggered();
-        }
+        recordInputSize(getInputSize(event));
 
         if (isScrollLayoutTriggered.current) {
             return;
@@ -138,6 +150,7 @@ function useComposerSuggestions({composerRef, selection, measureParentContainer,
         onSaveScrollAndHideSuggestionMenu,
         resetScrollPosition,
         raiseIsScrollLayoutTriggered,
+        updateInputSize,
     };
 }
 
